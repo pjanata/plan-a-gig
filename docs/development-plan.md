@@ -51,6 +51,7 @@ voting conditions are met.
    - Import and deduplicate song titles across rehearsals while retaining each
      track source. Let organizers review ambiguous matches and rerun imports
      without creating duplicates. Report access and import errors.
+     See the [song import strategy](song-import-strategy.md).
 3. **Gigs and voting**
    - Model multiple gigs, each with its own eligible members, candidate
      songs, cutoff, and one vote per member/song/gig.
