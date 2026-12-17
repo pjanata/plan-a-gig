@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}{{ song.title }} | Plan a Gig{% endblock %}
+{% block content %}
+<h1 class="h2">{{ song.title }}</h1>
+<form method="post" class="mb-4">{% csrf_token %}{{ form.as_p }}<button type="submit" class="btn btn-primary">Rename song</button></form>
+<h2 class="h4">Sources</h2>
+<p>{{ rehearsal_count }} distinct provisional rehearsals. Possible duplicate folders have not been merged, so this count is not definitive.</p>
+<ul>{% for link in links %}
+<li>{{ link.track.folder.year }} / {{ link.track.folder.name }} ({{ link.track.folder.inferred_date|default:"date unknown" }}{% if link.track.folder.date_issue %}; {{ link.track.folder.date_issue }}{% endif %}): {{ link.track.filename }}; track order {{ link.track.track_order|default:"unknown" }}{% if link.track.order_issue %} ({{ link.track.order_issue }}){% endif %}{% if link.position %}; medley position {{ link.position }}{% endif %}{% if link.track.missing %} <strong>Missing from latest discovery</strong>{% endif %}
+<form method="post" action="{% url 'song_detach' song.id link.track.id %}" class="d-inline">{% csrf_token %}<button class="btn btn-sm btn-outline-danger" type="submit">Detach from this song</button></form></li>
+{% empty %}<li>No sources.</li>{% endfor %}</ul>
+<a href="{% url 'song_list' %}">Back to songs</a>
+{% endblock %}

@@ -1,8 +1,8 @@
 # Plan a Gig
 
 A Django site for planning gigs. The current foundation provides private
-member login, an organizer role, and read-only Google Drive discovery; gigs,
-voting, and song imports are not yet implemented. See the
+member login, an organizer role, Google Drive discovery, and an organizer-reviewed
+song catalog import; gigs and voting are not yet implemented. See the
 [development plan](docs/development-plan.md).
 
 The member-facing pages use Bootstrap CSS from jsDelivr. Browsers need access
@@ -32,6 +32,33 @@ server or local settings in production.
 
 Website discovery starts a worker automatically. See
 [Google Drive integration](docs/integrations.md) for credentials and usage.
+
+## Importing songs
+
+Organizers can stage a completed discovery from its results page, then review
+the import preview. Review descriptive titles first, and create songs or link
+to existing ones; defer uncertain items. Exact, unambiguous previously approved
+aliases are proposed automatically. Fuzzy suggestions are never automatically
+accepted. Use **Review separately** to override a grouped title for one source.
+The deferred-only filter and page are retained when returning from review.
+Previously imported sources from the same reviewed group are shown together
+when their current associations match; their records remain separate.
+You can defer all remaining unreviewed groups at once.
+For medleys, select songs in playback order. Apply only after reviewing or
+deferring all groups. Deferred sources are not newly imported; use
+**Continue reviewing deferred groups** after applying, or **Restore previously
+deferred groups for review** in an existing draft. Sources that an earlier
+version imported as orphans are preserved and can be reviewed in the restored
+groups; explicit attachments and detachments are not overwritten.
+
+The organizer song catalog supports renaming and detaching individual sources;
+the orphan list supports attaching them or creating a song. Reimports preserve
+existing associations and detachments and mark missing sources instead of
+deleting them. Non-audio files and nested folders are flagged in discovery and
+not imported. Rehearsal folders with matching dates are flagged, not merged;
+rehearsal counts therefore remain provisional. Catalog data is shared among
+organizers, while discovery and draft import pages remain private to their
+owner. See the [song import strategy](docs/song-import-strategy.md).
 
 ## Accounts and roles
 

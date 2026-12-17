@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}Songs | Plan a Gig{% endblock %}
+{% block content %}
+<h1 class="h2">Song catalog</h1>
+<p><a href="{% url 'orphan_list' %}">Orphan sources</a> &middot; <a href="{% url 'organizer_home' %}">Organizer home</a></p>
+<ul>{% for song in page %}<li><a href="{% url 'song_detail' song.id %}">{{ song.title }}</a> (ID {{ song.id }}; {{ song.source_count }} sources)</li>{% empty %}<li>No songs yet.</li>{% endfor %}</ul>
+{% include "catalog/pagination.html" %}
+{% endblock %}

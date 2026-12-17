@@ -2,6 +2,7 @@ from django.contrib import admin
 from django.contrib.auth import views as auth_views
 from django.urls import path
 
+from catalog import views as catalog_views
 from drive import views as drive_views
 from members import views
 from members.forms import LoginForm
@@ -22,4 +23,16 @@ urlpatterns = [
         drive_views.discovery_detail,
         name="discovery_detail",
     ),
+    path("organizer/discovery/<uuid:job_id>/stage/", catalog_views.stage, name="import_stage"),
+    path("organizer/import/<uuid:batch_id>/", catalog_views.import_detail, name="import_detail"),
+    path("organizer/import/<uuid:batch_id>/review/<int:group_id>/", catalog_views.review_group, name="review_group"),
+    path("organizer/import/<uuid:batch_id>/split/<int:track_id>/", catalog_views.split_track, name="split_track"),
+    path("organizer/import/<uuid:batch_id>/defer/", catalog_views.defer_unreviewed, name="defer_unreviewed"),
+    path("organizer/import/<uuid:batch_id>/restore/", catalog_views.restore_review, name="restore_review"),
+    path("organizer/import/<uuid:batch_id>/commit/", catalog_views.commit, name="import_commit"),
+    path("organizer/songs/", catalog_views.song_list, name="song_list"),
+    path("organizer/songs/<int:song_id>/", catalog_views.song_detail, name="song_detail"),
+    path("organizer/songs/<int:song_id>/detach/<int:track_id>/", catalog_views.detach, name="song_detach"),
+    path("organizer/orphans/", catalog_views.orphan_list, name="orphan_list"),
+    path("organizer/orphans/<int:track_id>/", catalog_views.attach, name="orphan_attach"),
 ]

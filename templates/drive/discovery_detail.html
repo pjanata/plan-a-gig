@@ -23,6 +23,23 @@
       {{ summary.subfolders }} nested folders.</p>
     <p class="text-body-secondary">Nested folders are listed but not searched.
       Files have not been imported or matched to songs.</p>
+    <form method="post" action="{% url 'import_stage' job.id %}" class="mb-3">
+      {% csrf_token %}<button class="btn btn-primary" type="submit">Stage song import</button>
+    </form>
+    {% if warnings %}
+      <div class="alert alert-warning">
+        <h3 class="h5">Items to resolve in Drive</h3>
+        <p>Non-audio files are ignored; nested folders are not searched.</p>
+        <ul>{% for warning in warnings %}
+          <li><a href="https://drive.google.com/drive/folders/{{ warning.session.id }}">{{ warning.year }} / {{ warning.session.name }}</a>
+            <ul>
+              {% for file in warning.non_audio %}<li>Non-audio or unknown type: {{ file.name }} ({{ file.mimeType|default:"missing MIME type" }})</li>{% endfor %}
+              {% for folder in warning.session.subfolders %}<li>Nested folder: <a href="https://drive.google.com/drive/folders/{{ folder.id }}">{{ folder.name }}</a></li>{% endfor %}
+            </ul>
+          </li>
+        {% endfor %}</ul>
+      </div>
+    {% endif %}
     {% if date_issues %}
       <div class="alert alert-warning">
         <h3 class="h5">Dates requiring review</h3>

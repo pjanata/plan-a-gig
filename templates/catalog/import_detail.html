@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Import review | Plan a Gig{% endblock %}
+{% block content %}
+<h1 class="h2">Song import preview</h1>
+<p>Discovery: <a href="{% url 'discovery_detail' batch.discovery_id %}">{{ batch.discovery.result.root.name }}</a>. Status: {{ batch.get_status_display }}.</p>
+{% if batch.status == "applied" %}
+  <div class="alert alert-success">Applied discovery with {{ batch.summary.tracks }} staged tracks: {{ batch.summary.new_tracks }} new sources, {{ batch.summary.new_songs }} new songs, {{ batch.summary.links }} links, {{ batch.summary.missing }} newly missing sources.</div>
+  {% if counts.defer %}
+    <p>Deferred groups remain available for review. Previously created orphan records are preserved.</p>
+    <form method="post" action="{% url 'import_stage' batch.discovery_id %}">{% csrf_token %}
+      <button class="btn btn-primary" type="submit">Continue reviewing deferred groups</button>
+    </form>
+  {% endif %}
+{% else %}
+  <p>Review or defer every group before applying. Deferred sources are not newly imported; their decisions can be reviewed later. Existing catalog records and detachments are preserved.</p>
+  <p>{{ staged_count }} audio sources, {{ new_count }} new sources, {{ changed_count }} renamed or moved sources, {{ missing_count }} sources newly missing from this root. Counts are refreshed when this page loads.</p>
+  {% if changed %}<details><summary>Renamed or moved (first 50)</summary><ul>{% for track in changed %}<li>{{ track.filename }} &mdash; {{ track.folder.name }}</li>{% endfor %}</ul></details>{% endif %}
+  {% if missing %}<details><summary>Newly missing (first 50)</summary><ul>{% for track in missing %}<li>{{ track.filename }} &mdash; {{ track.folder.name }}</li>{% endfor %}</ul></details>{% endif %}
+  <p>Needs review: {{ counts.unreviewed|default:0 }}; deferred: {{ counts.defer|default:0 }}; create: {{ counts.create|default:0 }}; link: {{ counts.link|default:0 }}; exact approved alias: {{ counts.auto|default:0 }}; preserve existing: {{ counts.keep|default:0 }}.</p>
+  {% if counts.unreviewed %}<form method="post" action="{% url 'defer_unreviewed' batch.id %}" class="mb-3">{% csrf_token %}
+    <button class="btn btn-outline-secondary" type="submit">Defer all remaining unreviewed groups</button>
+  </form>{% endif %}
+  {% if has_previous_deferrals %}<form method="post" action="{% url 'restore_review' batch.id %}" class="mb-3">{% csrf_token %}
+    <button class="btn btn-outline-primary" type="submit">Restore previously deferred groups for review</button>
+  </form>{% endif %}
+  {% if duplicate_dates %}
+    <div class="alert alert-warning">Possible duplicate rehearsal folders (not merged):
+      {% for item in duplicate_dates %}{{ item.inferred_date }} ({{ item.total }} folders){% if not forloop.last %}, {% endif %}{% endfor %}.
+    </div>
+  {% endif %}
+  <form method="post" action="{% url 'import_commit' batch.id %}" class="mb-3">{% csrf_token %}
+    <button class="btn btn-primary" type="submit">Apply this import</button>
+  </form>
+  <p>{% if deferred_only %}<a href="{% url 'import_detail' batch.id %}">Show all groups</a>{% else %}<a href="?deferred=1">Show deferred groups only</a>{% endif %}</p>
+  <table class="table table-striped"><thead><tr><th>Title</th><th>Sources</th><th>Latest session</th><th>Decision</th></tr></thead><tbody>
+    {% for group in page %}
+      <tr><td><a href="{% url 'review_group' batch.id group.id %}?page={{ page.number }}{% if deferred_only %}&amp;deferred=1{% endif %}">{{ group.title }}</a>{% if group.likely_medley %} (possible medley){% endif %}</td><td>{{ group.track_count }}</td><td>{{ group.latest_date|default:"Unknown" }}</td><td>{{ group.get_action_display }}{% if group.new_title %}: {{ group.new_title }}{% endif %}{% if group.targets %} (song IDs: {{ group.targets|join:", " }}){% endif %}</td></tr>
+    {% empty %}<tr><td colspan="4">No audio sources.</td></tr>{% endfor %}
+  </tbody></table>
+  {% include "catalog/pagination.html" %}
+{% endif %}
+<p><a href="{% url 'song_list' %}">Song catalog</a> &middot; <a href="{% url 'organizer_home' %}">Organizer home</a></p>
+{% endblock %}

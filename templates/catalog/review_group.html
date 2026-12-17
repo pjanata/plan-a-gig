@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Review source titles | Plan a Gig{% endblock %}
+{% block content %}
+<h1 class="h2">Review: {{ group.title }}</h1>
+{% if group.likely_medley %}<div class="alert alert-warning">Possible medley: review this source individually and select songs in playback order.</div>{% endif %}
+{% if group.action == "keep" %}<div class="alert alert-info">This source has already been imported. Its existing decisions will be preserved on import; use the catalog or orphan page to change them.</div>{% endif %}
+<h2 class="h4">Suggestions (never automatically accepted)</h2>
+<ul>{% for candidate in candidates %}<li><a href="{% url 'song_detail' candidate.song.id %}">{{ candidate.song.title }}</a> (ID {{ candidate.song.id }}, {{ candidate.score }}%: {{ candidate.reason }})</li>{% empty %}<li>No suggestions.</li>{% endfor %}</ul>
+<p>To create a reference set, approve descriptive titles first. Additional medley song IDs can be found in the <a href="{% url 'song_list' %}">song catalog</a>.</p>
+{% if group.action != "keep" %}
+<form method="post" action="{{ request.get_full_path }}" class="mb-4">{% csrf_token %}{{ form.as_p }}<button class="btn btn-primary" type="submit">Save decision</button></form>
+{% endif %}
+<h2 class="h4">Source files</h2>
+<ul>{% for track in tracks %}
+  <li>{{ track.folder.year }} / {{ track.folder.name }} ({{ track.folder.inferred_date|default:"date unknown" }}{% if track.folder.date_issue %}; {{ track.folder.date_issue }}{% endif %}): {{ track.filename }};
+    order {% if track.track_order %}{{ track.track_order }}{% else %}unknown{% endif %}{% if track.raw_prefix %}, raw prefix {{ track.raw_prefix }}{% endif %}{% if track.order_issue %} ({{ track.order_issue }}){% endif %}
+    {% if tracks|length > 1 and group.action != "keep" %}<form method="post" action="{% url 'split_track' batch.id track.id %}{% if request.GET %}?{{ request.GET.urlencode }}{% endif %}" class="d-inline">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary" type="submit">Review separately</button></form>{% endif %}
+  </li>
+{% endfor %}</ul>
+<a href="{% url 'import_detail' batch.id %}{% if request.GET %}?{{ request.GET.urlencode }}{% endif %}">Back to import preview</a>
+{% endblock %}
