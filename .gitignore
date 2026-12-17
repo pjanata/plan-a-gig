@@ -3,6 +3,9 @@ __pycache__/
 *.py[codz]
 *$py.class
 
+# Mac 
+.DS_Store
+
 # C extensions
 *.so
 
@@ -62,6 +65,9 @@ local_settings.py
 db.sqlite3
 db.sqlite3-journal
 staticfiles/
+
+# Local settings:
+local/
 
 # Flask stuff:
 instance/

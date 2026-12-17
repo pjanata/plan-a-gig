@@ -39,8 +39,9 @@ voting conditions are met.
    - The initial foundation provides login and organizer access; per-gig
      authorization follows with the gig features. See [setup](../README.md).
 2. **Google Drive import**
-   - Once the top-level Drive folder is provided, discover its rehearsal
-     folders and track naming conventions before settling the import rules.
+   - Discover rehearsal folders and track naming conventions before settling
+     import rules. Organizers can run a background read-only inventory in the
+     website; song import and deduplication remain to be built.
    - Connect to Drive with the minimum required read permissions; keep
      credentials out of source control. See [integration setup](integrations.md).
    - Model songs separately from track sources: a song can have multiple

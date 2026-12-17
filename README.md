@@ -1,8 +1,9 @@
 # Plan a Gig
 
 A Django site for planning gigs. The current foundation provides private
-member login and an organizer role; gigs, voting, and Drive imports are not yet
-implemented. See the [development plan](docs/development-plan.md).
+member login, an organizer role, and read-only Google Drive discovery; gigs,
+voting, and song imports are not yet implemented. See the
+[development plan](docs/development-plan.md).
 
 The member-facing pages use Bootstrap CSS from jsDelivr. Browsers need access
 to the CDN to load the styling; the application remains usable without it.
@@ -17,18 +18,20 @@ Use Python 3.10 or newer and a virtual environment:
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install -r requirements.txt
-export DJANGO_DEBUG=true
-export DJANGO_SECRET_KEY="$(python -c 'from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())')"
+python -c 'import os; from django.core.management.utils import get_random_secret_key; f = os.fdopen(os.open(".env", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w"); f.write("DJANGO_DEBUG=true\nDJANGO_SECRET_KEY=" + get_random_secret_key() + "\n"); f.close()'
 python manage.py migrate
 python manage.py createsuperuser
 python manage.py runserver
 ```
 
-Open http://127.0.0.1:8000/. The commands above use SQLite locally. The
-environment variables apply to the current shell; set them again before running
-management commands in another shell. The generated key is suitable for local
-development, but changing it invalidates existing sessions. Do not use the
-development server or a throwaway key in production.
+Run the `.env` creation command only once; it refuses to overwrite an existing
+file. Keep this file private and never commit or share it. The generated key
+persists between runs; changing it invalidates existing sessions. Open
+http://127.0.0.1:8000/. Local setup uses SQLite. Do not use the development
+server or local settings in production.
+
+Website discovery starts a worker automatically. See
+[Google Drive integration](docs/integrations.md) for credentials and usage.
 
 ## Accounts and roles
 
@@ -46,13 +49,16 @@ eligibility and authorization will be implemented with the gig features.
 
 ## Configuration and deployment
 
-Settings are supplied through environment variables; the application does not
-load `.env` files automatically.
+Settings are supplied through environment variables or the project-root
+`.env` file. Environment variables take precedence. Set
+`DJANGO_LOAD_DOTENV=false` in the environment to disable `.env` loading, for
+example in production.
 
 | Variable | Purpose |
 | --- | --- |
 | `DJANGO_SECRET_KEY` | Required in every environment; use a long, random, persistent secret. |
 | `DJANGO_DEBUG` | `true` for local development; defaults to `false`. |
+| `DJANGO_LOAD_DOTENV` | `false` disables loading the project-root `.env` file; defaults to `true`. Set this in the environment, not the file. |
 | `DJANGO_ALLOWED_HOSTS` | Comma-separated hostnames. Required when debug is off; defaults to localhost addresses in debug mode. |
 | `DATABASE_ENGINE` | `sqlite` (default, for local use) or `postgresql`. |
 | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_HOST` | Required when using PostgreSQL. |
@@ -66,6 +72,10 @@ appropriate for the provider (for example via PostgreSQL's `PGSSLMODE`).
 With debug off, Django requires HTTPS and secure cookies. Configure the reverse
 proxy correctly before enabling proxy trust, and arrange for the web server or
 hosting platform to serve files collected with `python manage.py collectstatic`.
+Automatic discovery workers also run in production, but some hosts terminate
+web-app child processes. For reliable processing, run the optional
+`python manage.py run_drive_worker` as a separate supervised process using the
+same database, configuration, and access to the service-account key.
 Run migrations and `python manage.py check --deploy` with production settings
 before launch; review its warnings for the chosen hosting environment. Back up
 the database and keep credentials out of source control.

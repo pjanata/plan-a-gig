@@ -2,8 +2,13 @@ import os
 from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
+from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+GOOGLE_SERVICE_ACCOUNT_KEY_FILE = (
+    BASE_DIR / "config" / "local" / "plan-a-gig-google-service-account.json"
+)
 
 
 def required_env(name):
@@ -19,6 +24,9 @@ def env_bool(name, default=False):
         raise ImproperlyConfigured(f"{name} must be true or false.")
     return value == "true"
 
+
+if env_bool("DJANGO_LOAD_DOTENV", default=True):
+    load_dotenv(BASE_DIR / ".env", override=False)
 
 SECRET_KEY = required_env("DJANGO_SECRET_KEY")
 DEBUG = env_bool("DJANGO_DEBUG")
@@ -39,6 +47,7 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "drive",
     "members",
 ]
 

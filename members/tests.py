@@ -1,6 +1,9 @@
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
+from pathlib import Path
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
@@ -121,6 +124,7 @@ class ConfigurationTests(SimpleTestCase):
             "DATABASE_ENGINE",
         ):
             environment.pop(name, None)
+        environment["DJANGO_LOAD_DOTENV"] = "false"
         environment.update(variables)
         return subprocess.run(
             [
@@ -181,3 +185,56 @@ class ConfigurationTests(SimpleTestCase):
                 )
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(expected, result.stderr)
+
+    def test_dotenv_loads_once_and_environment_overrides_it(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "config").mkdir()
+            shutil.copyfile(
+                Path(__file__).resolve().parent.parent / "config" / "settings.py",
+                root / "config" / "settings.py",
+            )
+            (root / ".env").write_text(
+                "DJANGO_DEBUG=true\nDJANGO_SECRET_KEY=synthetic-local-key\n",
+                encoding="utf-8",
+            )
+            env = os.environ.copy()
+            for name in (
+                "DJANGO_SECRET_KEY",
+                "DJANGO_DEBUG",
+                "DJANGO_ALLOWED_HOSTS",
+                "DJANGO_LOAD_DOTENV",
+                "PYTHON_DOTENV_DISABLED",
+                "DATABASE_ENGINE",
+            ):
+                env.pop(name, None)
+            script = (
+                "import os, runpy; "
+                "s = runpy.run_path(os.environ['SETTINGS_FILE']); "
+                "print(s['DEBUG'], s['SECRET_KEY'] == 'synthetic-local-key')"
+            )
+            env["SETTINGS_FILE"] = str(root / "config" / "settings.py")
+            result = subprocess.run(
+                [sys.executable, "-c", script], env=env, capture_output=True, text=True
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout.strip(), "True True")
+
+            env.update(
+                DJANGO_DEBUG="false",
+                DJANGO_SECRET_KEY="synthetic-override",
+                DJANGO_ALLOWED_HOSTS="example.com",
+            )
+            result = subprocess.run(
+                [sys.executable, "-c", script], env=env, capture_output=True, text=True
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout.strip(), "False False")
+
+            env.pop("DJANGO_SECRET_KEY")
+            env["DJANGO_LOAD_DOTENV"] = "false"
+            result = subprocess.run(
+                [sys.executable, "-c", script], env=env, capture_output=True, text=True
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("DJANGO_SECRET_KEY must be set", result.stderr)

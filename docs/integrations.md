@@ -2,8 +2,8 @@
 
 ## Google Drive
 
-The initial integration will discover rehearsal folders and track titles under
-a top-level Google Drive folder. It has not been implemented yet.
+Read-only discovery inventories rehearsal folders and their direct files under
+a top-level Google Drive folder. Song import is not implemented yet.
 
 ### Choose the credential
 
@@ -35,25 +35,75 @@ for one folder managed by the band; it does not require making files public.
    rather than downloading a long-lived key. For other hosting, consider
    [Workload Identity Federation](https://cloud.google.com/iam/docs/workload-identity-federation).
 5. If a downloadable key is necessary, open the service account, select
-   **Keys > Add key > Create new key > JSON**, and save the downloaded file
-   securely outside the repository. Organization policy may prohibit key
-   creation; ask the administrator rather than changing the policy casually.
+   **Keys > Add key > Create new key > JSON**. For local development, store
+   the downloaded file as
+   `config/local/plan-a-gig-google-service-account.json`. This directory is
+   gitignored; limit access to the file and directory to the account running
+   the application. Organization policy may prohibit key creation; ask the
+   administrator rather than changing the policy casually.
    This JSON private key is a **service-account key**, not a standard API key.
    Do not commit it, paste it into chat, or expose it to browsers. Restrict
    access to the server, rotate it when needed, and revoke it if compromised.
-6. When the integration is implemented, configure it to authenticate on the
-   server using the chosen credentials. For title discovery, request the
-   read-only metadata scope
+6. The settings specify this local file path, and the credential loader reads
+   it only when requested; ordinary startup does not need the file. The loader
+   requests the read-only metadata scope
    `https://www.googleapis.com/auth/drive.metadata.readonly`; it is classified
    by Google as restricted. A future audio-preview feature would require
-   reviewing content access and its scope separately.
+   reviewing content access and its scope separately. Keyless production
+   authentication has not yet been implemented.
 
-Once ready, provide the top-level folder link or ID for discovery, **not** the
-credential. The folder ID is the portion following `/folders/` in a typical
-Drive folder URL. Sharing the folder and providing its ID do not themselves
-make the current project capable of accessing it: authentication and discovery
-still need to be implemented or performed with an appropriately authenticated
-tool.
+### Discover rehearsal metadata
+
+After completing setup, installing dependencies, and running migrations as
+described in the [README](../README.md), sign in as an organizer and open
+**Organizer > Discover Google Drive folders**. Submit the top-level folder's
+Google Drive URL. The application starts a short-lived worker automatically
+after the job is saved. The status page refreshes until discovery finishes.
+
+If a worker cannot start or stops unexpectedly, the job reports an error; check
+the server logs and start a new discovery. If the web process stops monitoring
+the worker, revisiting a pending job or a job with an expired lease can trigger
+another worker. The lease expires after five minutes. Multiple workers safely
+coordinate through the database.
+
+An optional persistent worker can also be started with
+`python manage.py run_drive_worker`; it must use the same database and
+configuration as the web server. Some production hosts terminate child
+processes, so use a separately supervised persistent worker there for reliable
+recovery.
+
+Each organizer can see only their own discovery runs, which are saved in the
+database until their account is deleted. Treat database backups as containing
+private Drive metadata. Only Google Drive is currently supported.
+
+For command-line use, you can instead run:
+
+```sh
+python manage.py discover_drive "$GOOGLE_DRIVE_ROOT_FOLDER_ID"
+```
+
+Set `GOOGLE_DRIVE_ROOT_FOLDER_ID` in the shell to the folder ID, the portion
+following `/folders/` in a typical Drive folder URL. The command uses the
+local service account and only reads metadata. It emits JSON to standard
+output; redirect it to a protected location outside the repository if needed.
+The output contains private folder and file names and IDs, so do not commit it.
+The command runs synchronously and does not create a website discovery job.
+
+Only direct child folders named exactly four ASCII digits are treated as years.
+Each direct subfolder of a year is reported as a session, together with its
+direct files and nested folders. The command does not descend into nested
+folders, normalize titles, download audio, import songs, or modify Drive.
+It preserves every session folder separately, including multiple folders with
+the same date.
+
+Session names are interpreted as `YYYY-MM-DD`, `MM-DD-YYYY`, `MM-DD-YY`, or
+compact `MMDDYYYY`, optionally followed by descriptive text. Seven-digit
+compact dates are accepted only when one month/day interpretation is valid.
+Two-digit years use the parent year folder's century. Unrecognized, invalid,
+or ambiguous names are retained with a null date and a `date_issue`; dates
+whose year differs from their parent folder are also flagged. Review these
+cases before using the inventory. No fuzzy song matching or title cleanup is
+performed.
 
 ### Standard API key (public data only)
 

@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+
+{% block title %}Discovery results | Plan a Gig{% endblock %}
+{% block head %}
+  {% if job.status == "pending" or job.status == "running" %}
+    <meta http-equiv="refresh" content="5">
+  {% endif %}
+{% endblock %}
+{% block content %}
+  <h1 class="h2 mb-3">Discovery results</h1>
+  <p>Status: <strong>{{ job.get_status_display }}</strong></p>
+  {% if job.status == "pending" %}
+    <p>Waiting for a discovery worker to start. This page refreshes automatically.</p>
+  {% elif job.status == "running" %}
+    <p>Discovery is running. This page refreshes automatically.</p>
+  {% elif job.status == "failed" %}
+    <div class="alert alert-danger" role="alert">{{ job.error }}</div>
+    <p>Check the configuration and start a new discovery to try again.</p>
+  {% elif job.status == "succeeded" %}
+    <h2 class="h4">{{ job.result.root.name }}</h2>
+    <p>{{ summary.years }} year folders, {{ summary.sessions }} session folders,
+      {{ summary.files }} files, {{ summary.issues }} date issues,
+      {{ summary.subfolders }} nested folders.</p>
+    <p class="text-body-secondary">Nested folders are listed but not searched.
+      Files have not been imported or matched to songs.</p>
+    {% if date_issues %}
+      <div class="alert alert-warning">
+        <h3 class="h5">Dates requiring review</h3>
+        <ul class="mb-0">
+          {% for item in date_issues %}
+            <li>{{ item.year }} / {{ item.session.name }}:
+              {{ item.session.date_issue }}
+              {% if item.session.date %}({{ item.session.date }}){% endif %}
+            </li>
+          {% endfor %}
+        </ul>
+      </div>
+    {% endif %}
+    {% for year in job.result.years %}
+      <details class="card mb-3">
+        <summary class="card-header">{{ year.name }} ({{ year.sessions|length }} sessions)</summary>
+        <div class="card-body">
+          {% for session in year.sessions %}
+            <details class="mb-3">
+              <summary>
+                {{ session.name }}
+                {% if session.date %} &mdash; {{ session.date }}{% endif %}
+                {% if session.date_issue %}<span class="text-danger">({{ session.date_issue }})</span>{% endif %}
+                &mdash; {{ session.files|length }} files
+              </summary>
+              {% if session.files %}
+                <ul>
+                  {% for file in session.files %}<li>{{ file.name }}</li>{% endfor %}
+                </ul>
+              {% else %}
+                <p class="text-body-secondary">No direct files.</p>
+              {% endif %}
+              {% if session.subfolders %}
+                <p>Nested folders (not searched):</p>
+                <ul>{% for folder in session.subfolders %}<li>{{ folder.name }}</li>{% endfor %}</ul>
+              {% endif %}
+            </details>
+          {% empty %}
+            <p class="text-body-secondary mb-0">No session folders.</p>
+          {% endfor %}
+        </div>
+      </details>
+    {% empty %}
+      <p>No year folders found.</p>
+    {% endfor %}
+  {% endif %}
+  <a href="{% url 'discovery_index' %}">Back to discoveries</a>
+{% endblock %}

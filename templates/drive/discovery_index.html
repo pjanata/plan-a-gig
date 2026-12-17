@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+
+{% block title %}Discover folders | Plan a Gig{% endblock %}
+{% block content %}
+  <h1 class="h2 mb-3">Discover Google Drive folders</h1>
+  <p>Enter a link to a top-level rehearsal folder shared with the service account.
+    Discovery runs in the background and can take several minutes.</p>
+  <form method="post" class="mb-5">
+    {% csrf_token %}
+    <div class="mb-3">
+      <label class="form-label" for="{{ form.folder_url.id_for_label }}">{{ form.folder_url.label }}</label>
+      {{ form.folder_url }}
+      {% if form.folder_url.errors %}
+        <div id="{{ form.folder_url.auto_id }}_error" class="text-danger" role="alert">
+          {% for error in form.folder_url.errors %}<div>{{ error }}</div>{% endfor %}
+        </div>
+      {% endif %}
+    </div>
+    <button type="submit" class="btn btn-primary">Start discovery</button>
+  </form>
+
+  <h2 class="h4">Your recent discoveries</h2>
+  {% if jobs %}
+    <ul class="list-group mb-4">
+      {% for job in jobs %}
+        <li class="list-group-item d-flex justify-content-between gap-3 flex-wrap">
+          <a href="{% url 'discovery_detail' job.pk %}">Discovery started {{ job.created_at }}</a>
+          <span>{{ job.get_status_display }}</span>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="text-body-secondary">No discoveries yet.</p>
+  {% endif %}
+  <a href="{% url 'organizer_home' %}">Back to organizer</a>
+{% endblock %}
