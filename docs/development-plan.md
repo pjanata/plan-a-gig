@@ -12,18 +12,21 @@ voting conditions are met.
 
 1. An organizer connects the band's Google Drive folder and imports track
    titles from rehearsal-date folders into a master song list.
-2. The organizer creates a gig, selects its eligible members and candidate
-   songs, and sets a voting cutoff date and time. The organizer manages the
-   candidate song list; eligible members can be added after voting starts.
+2. The organizer creates a gig, selects its eligible members, and sets a
+   voting cutoff date and time. The full catalog is the starting candidate
+   list; the organizer manages that list, and must explicitly add newly imported
+   songs to an open gig. Eligible members can be added after voting starts.
 3. Members sign in and rate each candidate:
-   - 0: "I'll walk off the stage"
+   - 0: "strongly against"
    - 1: "would rather not"
-   - 2: "take it or leave it"
+   - 2: "neutral"
    - 3: "let's play it"
-   - 4: "I'll play it alone if I have to"
+   - 4: "strongly for"
 
-   Members can update their votes until the cutoff. Eligible organizers vote
-   under the same rules as other eligible members.
+   Members can track their progress, apply a chosen rating to all remaining
+   unvoted candidates, and update their votes until the cutoff. Eligible
+   organizers vote under the same rules as other eligible members. Organizers
+   can see who has voted.
 4. Once the cutoff has passed and every eligible member has voted on every
    candidate, members can view a rank-ordered results table. Results remain
    hidden if voting finishes early. If voting is incomplete at the cutoff,
@@ -56,18 +59,22 @@ voting conditions are met.
    - Model multiple gigs, each with its own eligible members, candidate
      songs, cutoff, and one vote per member/song/gig.
    - Provide organizer screens to configure a gig and member screens to
-     vote and see their completion status. Allow organizers to extend a
-     deadline and enforce the current cutoff on the server.
+     vote and see their progress. Allow organizers to extend a deadline and
+     enforce the current cutoff on the server.
    - Recalculate voting completion when the eligible member or song list
      changes, so newly required votes are reflected in results access.
+   - See the proposed [voting workflow](voting.md) for reducing member effort
+     without treating an unvoted song as a zero.
 4. **Results**
    - Enforce the results-access conditions on the server, not just in the UI.
-   - Show a ranked table with each song's aggregate score and vote count.
-     Treat 0 as a numeric vote and mark songs receiving one or more zeros with
-     a special symbol.
+   - Show a ranked table with each song's average score and vote count, using
+     votes from current eligible members. Ignore removed members' votes and
+     exclude removed candidates; use retained votes again if the member or
+     candidate is re-added. Treat 0 as a numeric vote and mark songs receiving
+     one or more zeros with a special symbol.
    - Break score ties in favor of the song played in more Google Drive
      rehearsals. Count each rehearsal once per song, even if it has multiple
-     takes in that rehearsal.
+     takes in that rehearsal. Order any remaining ties randomly.
 5. **Verification and launch**
    - Test authentication and permissions, Drive imports and deduplication,
      multiple gig configurations, vote updates, cutoff boundaries and
@@ -84,9 +91,6 @@ voting conditions are met.
 
 ## Decisions to make
 
-- How should the primary aggregate score be calculated, and how should a
-  tie remaining after the rehearsal-frequency comparison be ordered?
-- What should happen to existing votes when a candidate song or eligible
-  member is removed, and when can those removals occur?
+- When can candidate songs or eligible members be removed?
 - What Drive folder layout and filename conventions should the import support,
   based on discovery of the provided folder?
