@@ -113,6 +113,67 @@ class AccessTests(TestCase):
         self.assertEqual(self.client.get("/accounts/signup/").status_code, 404)
 
 
+class MemberCreationTests(TestCase):
+    def setUp(self):
+        self.organizer = get_user_model().objects.create_user(
+            username="organizer", password="organizer-password"
+        )
+        self.organizer.groups.add(Group.objects.get(name="Organizers"))
+        self.client.force_login(self.organizer)
+
+    def test_organizer_creates_member_without_privileged_roles(self):
+        response = self.client.post(
+            reverse("member_create"),
+            {
+                "username": "new-member",
+                "first_name": "Test",
+                "last_name": "Member",
+                "password1": "a-strong-synthetic-password",
+                "password2": "a-strong-synthetic-password",
+                "is_staff": "on",
+                "is_superuser": "on",
+                "groups": Group.objects.get(name="Organizers").pk,
+            },
+        )
+        self.assertRedirects(response, reverse("member_create"))
+        user = get_user_model().objects.get(username="new-member")
+        self.assertTrue(user.check_password("a-strong-synthetic-password"))
+        self.assertEqual(user.get_full_name(), "Test Member")
+        self.assertFalse(user.is_staff)
+        self.assertFalse(user.is_superuser)
+        self.assertFalse(user.groups.exists())
+        self.client.logout()
+        self.assertTrue(
+            self.client.login(username="new-member", password="a-strong-synthetic-password")
+        )
+        self.assertEqual(self.client.get(reverse("home")).status_code, 200)
+
+    def test_invalid_or_duplicate_account_is_rejected(self):
+        for data in (
+            {},
+            {
+                "username": "another",
+                "password1": "short",
+                "password2": "short",
+            },
+            {
+                "username": "organizer",
+                "password1": "a-strong-synthetic-password",
+                "password2": "a-strong-synthetic-password",
+            },
+        ):
+            with self.subTest(data=data):
+                response = self.client.post(reverse("member_create"), data)
+                self.assertEqual(response.status_code, 200)
+                self.assertTrue(response.context["form"].errors)
+        self.assertEqual(get_user_model().objects.count(), 1)
+
+    def test_member_creation_requires_csrf(self):
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.organizer)
+        self.assertEqual(client.post(reverse("member_create"), {}).status_code, 403)
+
+
 class ConfigurationTests(SimpleTestCase):
     def run_settings(self, variables, expression="settings.DEBUG"):
         environment = os.environ.copy()

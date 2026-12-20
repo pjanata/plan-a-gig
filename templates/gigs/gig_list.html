@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+
+{% block title %}Gigs | Plan a Gig{% endblock %}
+{% block content %}
+  <h1 class="h2 mb-3">Gigs and eligible members</h1>
+  <p>Voting will be available later.</p>
+  <p><a class="btn btn-primary" href="{% url 'gig_create' %}">Create a gig</a></p>
+  {% if gigs %}
+    <ul class="list-group mb-4">
+      {% for gig in gigs %}
+        <li class="list-group-item">
+          <a href="{% url 'gig_edit' gig.pk %}">{{ gig.name }}</a>
+          {% if gig.venue %} &middot; {{ gig.venue }}{% endif %}
+          {% if gig.date %} &middot; {{ gig.date }}{% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="text-body-secondary">No gigs yet.</p>
+  {% endif %}
+  <a href="{% url 'organizer_home' %}">Back to organizer</a>
+{% endblock %}

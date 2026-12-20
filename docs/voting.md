@@ -25,9 +25,9 @@ explain the selected rating and its effect.
   members. Start with all catalog songs as candidates, including those with
   no recorded rehearsals; no advance filtering is required. Show the
   candidate count before opening voting.
-- Capture the catalog as the gig's candidate list when voting opens. The
-  organizer must explicitly add newly imported songs to an open gig. A member
-  can vote only on candidates; there is no song-suggestion workflow.
+- Capture the current catalog as the gig's initial candidate list when the
+  gig is created. The organizer must explicitly add songs imported later.
+  A member can vote only on candidates; there is no song-suggestion workflow.
 - Organizers can extend a cutoff. Eligible organizers vote under the same
   rules as other eligible members. Organizers can see who has voted and who
   has completed voting.

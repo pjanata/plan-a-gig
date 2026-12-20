@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+
+{% block title %}{% if gig %}Edit gig{% else %}Create gig{% endif %} | Plan a Gig{% endblock %}
+{% block content %}
+  <h1 class="h2 mb-3">{% if gig %}Edit gig and eligible members{% else %}Create a gig{% endif %}</h1>
+  <p>Voting is not available yet. Venue and date can be added later.</p>
+  <form method="post">
+    {% csrf_token %}
+    {% include "members/form_fields.html" %}
+    <button type="submit" class="btn btn-primary">{% if gig %}Save changes{% else %}Create gig{% endif %}</button>
+  </form>
+  {% if gig %}
+    <p class="mt-3"><a href="{% url 'gig_songs' gig.pk %}">Manage candidate songs</a></p>
+  {% else %}
+    <p class="mt-3">All current catalog songs will initially be candidates. You can change them after creating the gig.</p>
+  {% endif %}
+  <p class="mt-3"><a href="{% url 'gig_list' %}">Back to gigs</a></p>
+{% endblock %}

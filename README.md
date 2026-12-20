@@ -1,9 +1,9 @@
 # Plan a Gig
 
 A Django site for planning gigs. The current foundation provides private
-member login, an organizer role, Google Drive discovery, and an organizer-reviewed
-song catalog import; gigs and voting are not yet implemented. See the
-[development plan](docs/development-plan.md).
+member login, an organizer role, Google Drive discovery, an organizer-reviewed
+song catalog import, and basic gig member assignment; voting is not yet
+implemented. See the [development plan](docs/development-plan.md).
 
 The member-facing pages use Bootstrap CSS from jsDelivr. Browsers need access
 to the CDN to load the styling; the application remains usable without it.
@@ -86,17 +86,28 @@ other members see a read-only rehearsal count.
 
 ## Accounts and roles
 
-There is no public registration. A superuser signs in at `/admin/`, creates
-member accounts under **Users**, and provides credentials to members securely.
-Members sign in at `/accounts/login/`. To designate an organizer, edit the
-user in the admin and add them to the **Organizers** group. Organizers have
-normal member access plus the organizer area; this role does not grant Django
-admin access. Superusers also have access to the organizer area. Disable a
-user's **Active** status to prevent further sign-in.
+There is no public registration. A superuser can create accounts under
+**Users** at `/admin/`. Organizers can also create ordinary member accounts
+from the organizer area; they set an initial password and must provide the
+credentials to the member securely. New accounts are not organizers or
+administrators. Members sign in at `/accounts/login/`. To designate an
+organizer, a superuser edits the user in the admin and adds them to the
+**Organizers** group. Organizers have normal member access plus the organizer
+area; this role does not grant Django admin access. Superusers also have access
+to the organizer area. Disable a user's **Active** status to prevent further
+sign-in.
 
 There is no password reset or email integration yet; a superuser can change a
-member's password in the admin. There are no gig records yet, so per-gig
-eligibility and authorization will be implemented with the gig features.
+member's password in the admin.
+
+Organizers can create a gig, enter an optional venue and date, and select its
+eligible members in the organizer area. Inactive accounts are marked in the
+selection and cannot sign in. A new gig starts with the current catalog as
+candidate songs; organizers can change the selection from the gig page. Search
+and sorting cover the whole catalog, and select/deselect all applies to all
+search matches across pages. Save to persist changes. New catalog songs are
+not automatically added to existing gigs. Voting and per-gig access
+enforcement will be implemented later.
 
 ## Configuration and deployment
 
@@ -140,5 +151,5 @@ With the local environment variables set:
 
 ```sh
 python manage.py test
-node --test catalog/js_tests/catalog.test.mjs
+node --test catalog/js_tests/catalog.test.mjs gigs/js_tests/song_selection.test.mjs
 ```

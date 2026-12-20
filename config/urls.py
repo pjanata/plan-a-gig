@@ -4,6 +4,7 @@ from django.urls import path
 
 from catalog import views as catalog_views
 from drive import views as drive_views
+from gigs import views as gigs_views
 from members import views
 from members.forms import LoginForm
 
@@ -17,6 +18,11 @@ urlpatterns = [
     path("accounts/logout/", auth_views.LogoutView.as_view(), name="logout"),
     path("", views.home, name="home"),
     path("organizer/", views.organizer_home, name="organizer_home"),
+    path("organizer/members/new/", views.member_create, name="member_create"),
+    path("organizer/gigs/", gigs_views.gig_list, name="gig_list"),
+    path("organizer/gigs/new/", gigs_views.gig_create, name="gig_create"),
+    path("organizer/gigs/<int:pk>/", gigs_views.gig_edit, name="gig_edit"),
+    path("organizer/gigs/<int:pk>/songs/", gigs_views.gig_songs, name="gig_songs"),
     path("organizer/discovery/", drive_views.discovery_index, name="discovery_index"),
     path(
         "organizer/discovery/<uuid:job_id>/",

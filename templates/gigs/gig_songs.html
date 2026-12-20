@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Candidate songs | Plan a Gig{% endblock %}
+{% block head %}
+  <script type="module" src="{% static 'catalog/gig_selection.mjs' %}"></script>
+{% endblock %}
+{% block content %}
+  <h1 class="h2 mb-3">Candidate songs for {{ gig.name }}</h1>
+  <p>New catalog songs are not added automatically. Save changes after selecting songs.</p>
+  {{ catalog_data|json_script:"gig-catalog-data" }}
+  <form method="post" id="gig-songs-form">
+    {% csrf_token %}
+    {{ form.revision }}
+    {% if form.non_field_errors or form.revision.errors or form.songs.errors %}
+      <div class="alert alert-danger" role="alert">
+        {% for error in form.non_field_errors %}<div>{{ error }}</div>{% endfor %}
+        {% for error in form.revision.errors %}<div>{{ error }}</div>{% endfor %}
+        {% for error in form.songs.errors %}<div>{{ error }}</div>{% endfor %}
+        {% if form.non_field_errors %}
+          <a href="{% url 'gig_songs' gig.pk %}">Reload the saved selection</a> (discards unsaved changes).
+        {% endif %}
+      </div>
+    {% endif %}
+    <div id="gig-search-controls" class="mb-3" hidden>
+      <label for="gig-song-search" class="form-label">Search song titles</label>
+      <div class="d-flex gap-2">
+        <input id="gig-song-search" type="search" class="form-control" placeholder="Song title">
+        <button type="button" id="gig-clear-search" class="btn btn-outline-secondary">Clear</button>
+      </div>
+    </div>
+    <p id="gig-song-summary" aria-live="polite">{{ catalog_data|length }} songs.</p>
+    <noscript><p>All songs are listed below. Enable JavaScript for search, sorting, paging, and select all.</p></noscript>
+    <div class="table-responsive">
+      <table id="gig-song-table" class="table table-striped">
+        <thead><tr>
+          <th scope="col">
+            <label id="gig-select-all-label" hidden>
+              <input id="gig-select-all" type="checkbox">
+              Select all matching songs
+            </label>
+            <span id="gig-selection-heading">Select</span>
+          </th>
+          <th scope="col" data-sort-column="title" aria-sort="ascending"><button type="button" data-sort="title" class="btn btn-link p-0">Song</button></th>
+          <th scope="col">ID</th>
+          <th scope="col" data-sort-column="sources" aria-sort="none"><button type="button" data-sort="sources" class="btn btn-link p-0">Sources</button></th>
+          <th scope="col" data-sort-column="rehearsals" aria-sort="none"><button type="button" data-sort="rehearsals" class="btn btn-link p-0">Rehearsals</button></th>
+        </tr></thead>
+        <tbody>
+          {% for song in catalog_data %}
+            <tr>
+              <td><input type="checkbox" name="songs" value="{{ song.id }}" aria-label="Select {{ song.title }} (ID {{ song.id }})"{% if song.selected %} checked{% endif %}></td>
+              <td><a href="{{ song.song_url }}">{{ song.title }}</a></td>
+              <td>{{ song.id }}</td><td>{{ song.sources }}</td><td>{{ song.rehearsals }}</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="5">No songs yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <nav id="gig-song-pagination" aria-label="Song pages" class="d-flex gap-3 align-items-center mb-4" hidden>
+      <button type="button" id="gig-song-previous" class="btn btn-outline-secondary">Previous</button>
+      <span id="gig-song-page"></span>
+      <button type="button" id="gig-song-next" class="btn btn-outline-secondary">Next</button>
+    </nav>
+    <div id="gig-selected-inputs"></div>
+    <button type="submit" class="btn btn-primary">Save candidate songs</button>
+  </form>
+  <p class="mt-3"><a href="{% url 'gig_edit' gig.pk %}">Back to gig</a></p>
+{% endblock %}

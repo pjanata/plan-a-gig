@@ -14,8 +14,9 @@ voting conditions are met.
    titles from rehearsal-date folders into a master song list.
 2. The organizer creates a gig, selects its eligible members, and sets a
    voting cutoff date and time. The full catalog is the starting candidate
-   list; the organizer manages that list, and must explicitly add newly imported
-   songs to an open gig. Eligible members can be added after voting starts.
+   list when the gig is created; the organizer manages that list, and must
+   explicitly add songs imported later. Eligible members can be added after
+   voting starts.
 3. Members sign in and rate each candidate:
    - 0: "strongly against"
    - 1: "would rather not"
@@ -57,7 +58,9 @@ voting conditions are met.
      See the [song import strategy](song-import-strategy.md).
 3. **Gigs and voting**
    - Model multiple gigs, each with its own eligible members, candidate
-     songs, cutoff, and one vote per member/song/gig.
+     songs, cutoff, and one vote per member/song/gig. Gig details, eligible
+     member assignment, and candidate selection are implemented; cutoff and
+     voting remain to be built.
    - Provide organizer screens to configure a gig and member screens to
      vote and see their progress. Allow organizers to extend a deadline and
      enforce the current cutoff on the server.
