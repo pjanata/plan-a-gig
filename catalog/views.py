@@ -3,19 +3,22 @@ from types import SimpleNamespace
 from urllib.parse import urlencode
 
 from django.contrib import messages
+from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db import IntegrityError, OperationalError, transaction
 from django.db.models import Count
-from django.http import Http404
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
 
 from catalog.forms import AttachForm, ReviewForm, SongTitleForm
+from catalog.corrections import bulk_sources, unattached_candidate_counts, unattached_candidates
 from catalog.importing import ImportProblem, apply_batch, normalize, restore_deferred, stage_discovery, suggestions
 from catalog.models import CatalogLock, ImportBatch, ImportGroup, ImportTrack, ReviewEvent, Song, SongAlias, SongTrack, TrackSource
+from catalog.reporting import catalog_data
 from drive.models import DiscoveryJob
-from members.access import organizer_required
+from members.access import is_organizer, organizer_required
 
 
 def preview_groups(batch):
@@ -245,8 +248,38 @@ def commit(request, batch_id):
 @never_cache
 @require_http_methods(["GET"])
 def song_list(request):
-    songs = Song.objects.annotate(source_count=Count("song_tracks")).order_by("title", "pk")
-    return render(request, "catalog/song_list.html", {"page": Paginator(songs, 100).get_page(request.GET.get("page"))})
+    return render(request, "catalog/song_list.html", {"catalog_data": catalog_data(organizer=True)})
+
+
+@organizer_required
+@never_cache
+@require_http_methods(["GET"])
+def song_candidates(request):
+    try:
+        counts = unattached_candidate_counts(list(Song.objects.all()), request.user)
+    except OperationalError:
+        return JsonResponse({"error": "Candidate matching is temporarily unavailable. Please retry."}, status=503)
+    return JsonResponse({"counts": counts})
+
+
+@login_required
+@never_cache
+@require_http_methods(["GET"])
+def song_frequency(request):
+    return render(request, "catalog/song_frequency.html", {"catalog_data": catalog_data()})
+
+
+@login_required
+@never_cache
+@require_http_methods(["GET"])
+def song_page(request, song_id):
+    song = get_object_or_404(Song, pk=song_id)
+    if is_organizer(request.user):
+        return redirect("song_detail", song_id=song.pk)
+    rehearsal_count = song.sources.values("folder__rehearsal_id").distinct().count()
+    return render(request, "catalog/song_page.html", {
+        "song": song, "rehearsal_count": rehearsal_count,
+    })
 
 
 @organizer_required
@@ -254,6 +287,20 @@ def song_list(request):
 @require_http_methods(["GET", "POST"])
 def song_detail(request, song_id):
     song = get_object_or_404(Song, pk=song_id)
+    candidates_only = request.GET.get("candidates") == "1"
+    if request.method == "POST" and "source_action" in request.POST:
+        try:
+            count = bulk_sources(song, request.user, request.POST["source_action"], request.POST.getlist("sources"))
+        except ImportProblem as exc:
+            messages.error(request, str(exc))
+        except (IntegrityError, OperationalError):
+            messages.error(request, "The source changes encountered a database conflict and were rolled back. Please retry.")
+        else:
+            messages.success(request, f"Updated {count} selected sources.")
+        response = redirect("song_detail", song_id=song.pk)
+        if candidates_only:
+            response["Location"] += "?candidates=1"
+        return response
     form = SongTitleForm(request.POST or None, initial={"title": song.title})
     if request.method == "POST" and form.is_valid():
         with transaction.atomic():
@@ -262,10 +309,17 @@ def song_detail(request, song_id):
             song.title = form.cleaned_data["title"]
             song.save(update_fields=["title"])
             ReviewEvent.objects.create(song=song, actor=request.user, action="rename", details={"before": previous, "after": song.title})
-        return redirect("song_detail", song_id=song.pk)
+        response = redirect("song_detail", song_id=song.pk)
+        if candidates_only:
+            response["Location"] += "?candidates=1"
+        return response
     links = song.song_tracks.select_related("track__folder").order_by("-track__folder__inferred_date", "track__track_order", "track__filename")
     rehearsal_count = song.sources.values("folder__rehearsal_id").distinct().count()
-    return render(request, "catalog/song_detail.html", {"song": song, "links": links, "form": form, "rehearsal_count": rehearsal_count})
+    return render(request, "catalog/song_detail.html", {
+        "song": song, "links": [] if candidates_only else links, "form": form,
+        "rehearsal_count": rehearsal_count, "candidates": unattached_candidates(song, request.user),
+        "candidates_only": candidates_only,
+    })
 
 
 @organizer_required

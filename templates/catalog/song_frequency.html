@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Song rehearsal frequency | Plan a Gig{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{% static 'catalog/catalog.css' %}?v=song-links-20261219">
+<script type="module" src="{% static 'catalog/catalog.mjs' %}?v=song-links-20261219"></script>
+{% endblock %}
+{% block content %}
+<h1 class="h2">Song rehearsal frequency</h1>
+{{ catalog_data|json_script:"catalog-data" }}
+{% include "catalog/frequency_chart.html" %}
+<noscript><p>Enable JavaScript to see the chart.</p><table class="table"><thead><tr><th>Song</th><th>Rehearsals</th></tr></thead><tbody>
+{% for song in catalog_data %}<tr><td><a href="{{ song.song_url }}">{{ song.title }}</a></td><td>{{ song.rehearsals }}</td></tr>{% endfor %}
+</tbody></table></noscript>
+<a href="{% url 'home' %}">Back to home</a>
+{% endblock %}

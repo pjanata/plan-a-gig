@@ -2,12 +2,45 @@
 {% block title %}{{ song.title }} | Plan a Gig{% endblock %}
 {% block content %}
 <h1 class="h2">{{ song.title }}</h1>
-<form method="post" class="mb-4">{% csrf_token %}{{ form.as_p }}<button type="submit" class="btn btn-primary">Rename song</button></form>
+<form method="post" action="{{ request.get_full_path }}" class="mb-4">{% csrf_token %}{{ form.as_p }}<button type="submit" class="btn btn-primary">Rename song</button></form>
 <h2 class="h4">Sources</h2>
 <p>{{ rehearsal_count }} distinct provisional rehearsals. Possible duplicate folders have not been merged, so this count is not definitive.</p>
-<ul>{% for link in links %}
-<li>{{ link.track.folder.year }} / {{ link.track.folder.name }} ({{ link.track.folder.inferred_date|default:"date unknown" }}{% if link.track.folder.date_issue %}; {{ link.track.folder.date_issue }}{% endif %}): {{ link.track.filename }}; track order {{ link.track.track_order|default:"unknown" }}{% if link.track.order_issue %} ({{ link.track.order_issue }}){% endif %}{% if link.position %}; medley position {{ link.position }}{% endif %}{% if link.track.missing %} <strong>Missing from latest discovery</strong>{% endif %}
-<form method="post" action="{% url 'song_detach' song.id link.track.id %}" class="d-inline">{% csrf_token %}<button class="btn btn-sm btn-outline-danger" type="submit">Detach from this song</button></form></li>
-{% empty %}<li>No sources.</li>{% endfor %}</ul>
+<p>{% if candidates_only %}<a href="{% url 'song_detail' song.id %}">Show all sources</a>{% else %}<a href="?candidates=1">Only show unattached candidates</a>{% endif %}</p>
+<p>Suggestions are not confirmed matches. Check the desired rows, then attach candidates or remove associations. Removing does not delete tracks or their associations with other songs. Possible medleys remain in individual review.</p>
+<form method="post" action="{{ request.get_full_path }}">
+{% csrf_token %}
+<div class="table-responsive">
+<table class="table table-striped">
+<thead><tr><th scope="col">Select</th><th scope="col">Source</th><th scope="col">Rehearsal</th><th scope="col">Order</th><th scope="col">Status / suggestion</th></tr></thead>
+<tbody>
+{% if not candidates_only %}
+<tr class="table-secondary"><th colspan="5" scope="rowgroup">Associated sources</th></tr>
+{% for link in links %}
+<tr>
+<td><input class="form-check-input" type="checkbox" name="sources" value="source:{{ link.track.id }}" aria-label="Select associated source {{ link.track.filename }}"></td>
+<td>{{ link.track.filename }}{% if link.track.missing %} <strong>Missing from latest discovery</strong>{% endif %}</td>
+<td>{{ link.track.folder.year }} / {{ link.track.folder.name }} ({{ link.track.folder.inferred_date|default:"date unknown" }}{% if link.track.folder.date_issue %}; {{ link.track.folder.date_issue }}{% endif %})</td>
+<td>{{ link.track.track_order|default:"unknown" }}{% if link.track.order_issue %} ({{ link.track.order_issue }}){% endif %}{% if link.position %}; medley position {{ link.position }}{% endif %}</td>
+<td>Associated</td>
+</tr>
+{% empty %}<tr><td colspan="5">No associated sources.</td></tr>{% endfor %}
+{% endif %}
+<tr class="table-secondary"><th colspan="5" scope="rowgroup">Unattached candidates</th></tr>
+{% for row in candidates %}
+<tr>
+<td><input class="form-check-input" type="checkbox" name="sources" value="{{ row.token }}" aria-label="Select candidate {{ row.track.filename }}"></td>
+<td>{{ row.track.filename }}{% if row.track.missing %} <strong>Missing from latest discovery</strong>{% endif %}</td>
+<td>{{ row.track.folder.year }} / {{ row.track.folder.name }} ({{ row.track.folder.inferred_date|default:"date unknown" }}{% if row.track.folder.date_issue %}; {{ row.track.folder.date_issue }}{% endif %})</td>
+<td>{{ row.track.track_order|default:"unknown" }}{% if row.track.order_issue %} ({{ row.track.order_issue }}){% endif %}</td>
+<td>{% if row.staged %}Deferred{% else %}Orphan{% endif %}; {{ row.match.score }}%: {{ row.match.reason }}</td>
+</tr>
+{% empty %}<tr><td colspan="5">No unattached candidates.</td></tr>{% endfor %}
+</tbody>
+</table>
+</div>
+<button class="btn btn-primary" type="submit" name="source_action" value="attach">Attach selected candidates</button>
+{% if not candidates_only %}<button class="btn btn-outline-danger" type="submit" name="source_action" value="detach">Remove selected associations</button>{% endif %}
+</form>
+<p class="mt-3"><a href="{% url 'orphan_list' %}">All orphan sources</a></p>
 <a href="{% url 'song_list' %}">Back to songs</a>
 {% endblock %}

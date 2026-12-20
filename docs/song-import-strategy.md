@@ -123,12 +123,51 @@ definitive until reviewed.
 - Allow the organizer to detach an individual source from that song without
   deleting the source or its other song associations. Preserve the decision
   so a later import does not automatically undo it.
+- In the canonical song view, show associated sources in a checkbox table,
+  followed by unattached candidates with match scores and reasons. Organizers
+  can explicitly select multiple candidates to attach, or multiple associated
+  sources to remove. The **Only show unattached candidates** filter hides
+  associated rows and stays selected after an action.
+- The song catalog marks songs with unattached candidate counts and links
+  directly to their candidates-only view. Counts include only displayed match
+  scores above 70%; the song view also shows weaker suggestions. Both use the
+  same matching, deduplication, and organizer visibility rules.
+  The catalog table loads its full data once. Case-insensitive title search,
+  sorting, and pagination operate in the browser, retaining their state in the
+  URL without navigating back to Django.
+  Click the **Sources** column header to toggle most/fewest sources first;
+  sorting applies across the catalog and persists with search and pagination.
+  Candidate counts are fetched separately once per page load, never on sort,
+  search, or page changes. Failed requests display an explicit retry option.
+- Candidates include orphan sources and the organizer's own deferred discovery
+  tracks, deduplicated by provider and file ID. An explicit bulk attachment
+  imports only the selected deferred tracks, not their whole group. Apparent
+  medleys stay in individual review. Suggestions alone never create links.
+  Bulk actions revalidate selections and apply transactionally; stale or mixed
+  selections are rejected without partially changing the catalog.
 - Provide a separate view of orphan sources: tracks with no remaining song
   associations. From there, an organizer can attach a source to an existing
   canonical song or create a new canonical song for it.
 - The organizer is responsible for preventing vote conflicts when curating
   new eligible song lists. No automatic vote-transfer policy is specified
   for merging songs or splitting associations.
+
+## Rehearsal frequency
+
+The organizer catalog links to a separate logged-in member page with a stacked
+bar chart of all canonical songs by distinct logical rehearsals, broken down by
+the logical rehearsal's year. Hovering or focusing a year segment shows the
+song, year, yearly count, and total. Unknown dates have a separate category.
+The chart's case-insensitive title search filters the full catalog in the browser,
+including songs with zero rehearsals, and can be cleared to show all songs.
+Song titles link to the organizer's management page or a member-safe,
+read-only song page.
+Multiple takes and source folders attached to the same logical rehearsal
+count once per song. Unresolved duplicate rehearsals remain separate, so the
+chart is marked provisional. Retained missing sources contribute historical
+rehearsals. The member page contains only canonical titles and aggregate
+counts, not organizer-only discovery metadata or candidate lists. It does
+not display gig voting outcomes.
 
 ## Validation before rollout
 

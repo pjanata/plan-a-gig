@@ -1,0 +1,38 @@
+#frequency-svg {
+  display: block;
+  width: 100%;
+  min-width: 650px;
+}
+
+#frequency-tooltip {
+  position: fixed;
+  z-index: 10;
+  max-width: 320px;
+  padding: 0.5rem 0.75rem;
+  color: white;
+  background: #212529;
+  border-radius: 0.25rem;
+  pointer-events: none;
+}
+
+#frequency-svg rect:focus {
+  outline: 2px solid #212529;
+  outline-offset: 2px;
+}
+
+.frequency-song-link {
+  fill: #0d6efd;
+  text-decoration: underline;
+}
+
+.frequency-song-link:focus {
+  outline: 2px solid #212529;
+}
+
+.year-swatch {
+  display: inline-block;
+  width: 1rem;
+  height: 1rem;
+  margin-right: 0.3rem;
+  vertical-align: middle;
+}

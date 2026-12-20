@@ -1,7 +1,7 @@
 {% if page.has_other_pages %}
 <nav aria-label="Pages"><p>
-  {% if page.has_previous %}<a href="?page={{ page.previous_page_number }}{% if deferred_only %}&amp;deferred=1{% endif %}">Previous</a>{% endif %}
+  {% if page.has_previous %}<a href="?page={{ page.previous_page_number }}{% if deferred_only %}&amp;deferred=1{% endif %}{% if search_query %}&amp;q={{ search_query|urlencode }}{% endif %}{% if sort %}&amp;sort={{ sort|urlencode }}{% endif %}">Previous</a>{% endif %}
   Page {{ page.number }} of {{ page.paginator.num_pages }}
-  {% if page.has_next %}<a href="?page={{ page.next_page_number }}{% if deferred_only %}&amp;deferred=1{% endif %}">Next</a>{% endif %}
+  {% if page.has_next %}<a href="?page={{ page.next_page_number }}{% if deferred_only %}&amp;deferred=1{% endif %}{% if search_query %}&amp;q={{ search_query|urlencode }}{% endif %}{% if sort %}&amp;sort={{ sort|urlencode }}{% endif %}">Next</a>{% endif %}
 </p></nav>
 {% endif %}

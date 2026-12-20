@@ -1,0 +1,19 @@
+<section id="frequency-chart" class="mt-4">
+  <h2 class="h4">Rehearsed songs by frequency</h2>
+  <p>All canonical songs ranked by distinct rehearsals, stacked by rehearsal year. Multiple takes count once.
+    Counts are provisional: possible duplicate rehearsal folders have not been merged.
+    Unknown dates are shown separately; retained missing recordings still contribute to rehearsal history.</p>
+  <form id="frequency-search" role="search" class="mb-3">
+    <label for="frequency-query" class="form-label">Search song titles</label>
+    <div class="d-flex gap-2">
+      <input id="frequency-query" name="q" type="search" class="form-control" placeholder="Song title">
+      <button type="submit" class="btn btn-primary">Search</button>
+      <button type="button" id="frequency-clear" class="btn btn-outline-secondary">Clear</button>
+    </div>
+  </form>
+  <p id="frequency-count" aria-live="polite"></p>
+  <div id="frequency-legend" class="d-flex flex-wrap gap-3 mb-3" aria-label="Rehearsal years"></div>
+  <div class="table-responsive"><svg id="frequency-svg" role="group" aria-label="Song rehearsal counts by year"></svg></div>
+  <p id="frequency-empty" hidden>No songs to display.</p>
+  <div id="frequency-tooltip" role="tooltip" hidden></div>
+</section>

@@ -60,6 +60,30 @@ rehearsal counts therefore remain provisional. Catalog data is shared among
 organizers, while discovery and draft import pages remain private to their
 owner. See the [song import strategy](docs/song-import-strategy.md).
 
+On a canonical song's page, select checkboxes in the source table and use
+**Attach selected candidates** or **Remove selected associations** for bulk
+changes. Suggested orphan and deferred sources appear below existing
+associations; **Only show unattached candidates** hides the associated rows.
+Attachment imports only the selected deferred tracks. Suggestions still
+require explicit approval, and apparent medleys remain in individual review.
+The song catalog shows an unattached-candidate count for matches above 70%;
+select that count to open its candidates-only view, which also shows weaker suggestions.
+Catalog search, sorting, and paging operate on browser-held data without
+recomputing candidate matches. Candidate counts load separately once and show
+a retry option on failure. This uses local JavaScript and SVG, with no new
+browser-package or CDN dependency.
+
+All logged-in members can open **Song rehearsal frequency** from their home
+page. The chart stacks distinct rehearsal counts by year for all canonical songs and provides
+hover/keyboard tooltips. Unknown dates are separate; counts remain provisional
+while duplicate rehearsal folders are unresolved. The organizer catalog links
+to the chart on its own page. No voting results or private
+discovery details are exposed to members.
+Use the histogram's song-title search to filter the chart, including songs with
+zero rehearsals; clear the search to show the full catalog again.
+Select a song title to open its page. Organizers can manage sources there;
+other members see a read-only rehearsal count.
+
 ## Accounts and roles
 
 There is no public registration. A superuser signs in at `/admin/`, creates
@@ -116,4 +140,5 @@ With the local environment variables set:
 
 ```sh
 python manage.py test
+node --test catalog/js_tests/catalog.test.mjs
 ```

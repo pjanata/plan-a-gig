@@ -6,6 +6,7 @@ from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 
 from catalog.importing import ImportProblem, apply_batch, normalize, parse_filename, stage_discovery, suggestions
+from catalog.corrections import bulk_sources
 from catalog.models import ImportBatch, ImportGroup, ReviewEvent, Song, SongAlias, SongTrack, SourceFolder, TrackSource
 from drive.models import DiscoveryJob
 
@@ -346,3 +347,235 @@ class ImportWorkflowTests(TestCase):
         self.assertEqual(source.folder.external_id, "new-session")
         self.assertEqual(source.songs.get().title, "Song")
         self.assertFalse(source.missing)
+
+
+class SongBulkSourceTests(TestCase):
+    job = ImportWorkflowTests.job
+
+    def setUp(self):
+        ImportWorkflowTests.setUp(self)
+        self.song = Song.objects.create(title="Friend of the Devil")
+        self.batch = stage_discovery(self.job([
+            audio("1", "01 Friend of the Devil.mp3"), audio("2", "02 freinddevil.mp3"),
+            audio("3", "03 Completely unrelated.mp3"),
+        ]).pk, self.organizer)
+        self.batch.groups.update(action=ImportGroup.Action.DEFER)
+        self.url = reverse("song_detail", args=[self.song.pk])
+
+    def test_bulk_attach_selected_deferred_candidates_and_orphans(self):
+        apply_batch(self.batch.pk, self.organizer)
+        orphan = TrackSource.objects.create(
+            provider="google_drive", external_id="orphan",
+            folder=SourceFolder.objects.get(external_id="session"),
+            filename="04 Friend of the Devil.mp3", mime_type="audio/mpeg",
+            title="Friend of the Devil", normalized_title="friend of the devil",
+        )
+        selected = self.batch.tracks.get(external_id="2")
+        response = self.client.get(self.url + "?candidates=1")
+        self.assertContains(response, f'value="staged:{selected.pk}"')
+        self.assertContains(response, f'value="source:{orphan.pk}"')
+        self.assertNotContains(response, "Completely unrelated.mp3")
+        response = self.client.post(self.url + "?candidates=1", {
+            "source_action": "attach", "sources": [f"staged:{selected.pk}", f"source:{orphan.pk}"],
+        })
+        self.assertRedirects(response, self.url + "?candidates=1")
+        self.assertEqual(self.song.sources.count(), 2)
+        self.assertFalse(TrackSource.objects.filter(external_id="1").exists())
+        self.assertEqual(SongAlias.objects.get(normalized_title="freinddevil").song, self.song)
+        self.assertEqual(ReviewEvent.objects.filter(action="attach", song=self.song).count(), 2)
+        self.assertContains(self.client.get(self.url), "Associated sources")
+        self.assertNotContains(self.client.get(self.url + "?candidates=1"), "Associated sources")
+        apply_batch(self.batch.pk, self.organizer)
+        self.assertEqual(self.song.sources.count(), 2)
+        next_batch = stage_discovery(self.batch.discovery_id, self.organizer)
+        self.assertEqual(next_batch.tracks.get(external_id="2").group.action, ImportGroup.Action.KEEP)
+
+    def test_bulk_detach_preserves_other_medley_links_and_reimport(self):
+        self.batch.groups.update(action=ImportGroup.Action.LINK, targets=[self.song.pk])
+        apply_batch(self.batch.pk, self.organizer)
+        sources = list(self.song.sources.order_by("pk"))
+        other = Song.objects.create(title="Other song")
+        SongTrack.objects.create(song=other, track=sources[0], origin="manual", position=2)
+        response = self.client.post(self.url, {
+            "source_action": "detach", "sources": [f"source:{track.pk}" for track in sources[:2]],
+        })
+        self.assertRedirects(response, self.url)
+        self.assertEqual(self.song.sources.count(), 1)
+        self.assertTrue(other.sources.filter(pk=sources[0].pk).exists())
+        self.assertEqual(ReviewEvent.objects.filter(action="detach", song=self.song).count(), 2)
+        self.assertEqual(TrackSource.objects.count(), 3)
+        draft = stage_discovery(self.batch.discovery_id, self.organizer)
+        apply_batch(draft.pk, self.organizer)
+        self.assertEqual(self.song.sources.count(), 1)
+
+    def test_invalid_stale_or_foreign_selection_is_atomic(self):
+        chosen = self.batch.tracks.get(external_id="1")
+        foreign = stage_discovery(DiscoveryJob.objects.create(
+            owner=self.other, folder_id="other-root", status="succeeded",
+            result=snapshot([audio("private", "01 Friend of the Devil.mp3")]),
+        ).pk, self.other)
+        foreign.groups.update(action=ImportGroup.Action.DEFER)
+        foreign_track = foreign.tracks.get()
+        self.assertNotContains(self.client.get(self.url), f'value="staged:{foreign_track.pk}"')
+        response = self.client.post(self.url, {
+            "source_action": "attach", "sources": [f"staged:{chosen.pk}", f"staged:{foreign_track.pk}"],
+        }, follow=True)
+        self.assertContains(response, "No changes were made.")
+        self.assertFalse(TrackSource.objects.exists())
+        self.client.force_login(self.member)
+        self.assertEqual(self.client.post(self.url, {"source_action": "attach", "sources": [f"staged:{chosen.pk}"]}).status_code, 403)
+        self.client.force_login(self.organizer)
+        bulk_sources(self.song, self.organizer, "attach", [f"staged:{chosen.pk}"])
+        with self.assertRaises(ImportProblem):
+            bulk_sources(self.song, self.organizer, "attach", [f"staged:{chosen.pk}"])
+        self.assertEqual(self.song.sources.count(), 1)
+
+    def test_bulk_failure_rolls_back_materialized_sources(self):
+        selected = self.batch.tracks.get(external_id="1")
+        with patch("catalog.corrections.SongTrack.objects.create", side_effect=RuntimeError("test failure")):
+            with self.assertRaises(RuntimeError):
+                bulk_sources(self.song, self.organizer, "attach", [f"staged:{selected.pk}"])
+        self.assertFalse(TrackSource.objects.exists())
+        self.assertFalse(SourceFolder.objects.exists())
+
+    def test_candidates_deduplicate_snapshots_and_exclude_medleys_and_pending_decisions(self):
+        apply_batch(self.batch.pk, self.organizer)
+        draft = stage_discovery(self.batch.discovery_id, self.organizer)
+        selected = draft.tracks.get(external_id="1")
+        response = self.client.get(self.url)
+        self.assertContains(response, f'value="staged:{selected.pk}"', count=1)
+        self.assertNotContains(response, f'value="staged:{self.batch.tracks.get(external_id="1").pk}"')
+        selected.group.action = ImportGroup.Action.LINK
+        selected.group.targets = [self.song.pk]
+        selected.group.save()
+        medley = draft.tracks.get(external_id="2")
+        medley.group.likely_medley = True
+        medley.group.save()
+        response = self.client.get(self.url)
+        self.assertNotContains(response, f'value="staged:{selected.pk}"')
+        self.assertNotContains(response, f'value="staged:{medley.pk}"')
+
+    def test_catalog_candidate_counts_match_detail_and_update_after_attachment(self):
+        unrelated = Song.objects.create(title="ZZZ unmatchable")
+        response = self.client.get(reverse("song_candidates"))
+        counts = {int(key): value for key, value in response.json()["counts"].items()}
+        detail = self.client.get(self.url + "?candidates=1")
+        self.assertEqual(counts[self.song.pk], sum(row["match"]["score"] > 70 for row in detail.context["candidates"]))
+        self.assertEqual(counts.get(unrelated.pk, 0), 0)
+        selected = self.batch.tracks.get(external_id="1")
+        bulk_sources(self.song, self.organizer, "attach", [f"staged:{selected.pk}"])
+        response = self.client.get(reverse("song_candidates"))
+        counts = {int(key): value for key, value in response.json()["counts"].items()}
+        detail = self.client.get(self.url + "?candidates=1")
+        self.assertEqual(counts.get(self.song.pk, 0), sum(row["match"]["score"] > 70 for row in detail.context["candidates"]))
+
+    def test_catalog_counts_follow_candidate_visibility_and_exact_short_aliases(self):
+        short = Song.objects.create(title="Go")
+        SongAlias.objects.create(song=short, title="Friend of the Devil", normalized_title="friend of the devil")
+        apply_batch(self.batch.pk, self.organizer)
+        draft = stage_discovery(self.batch.discovery_id, self.organizer)
+        draft.tracks.get(external_id="2").group.tracks.update(filename="02 Go.mp3")
+        foreign = stage_discovery(DiscoveryJob.objects.create(
+            owner=self.other, folder_id="other-root", status="succeeded",
+            result=snapshot([audio("private", "01 Go.mp3")]),
+        ).pk, self.other)
+        foreign.groups.update(action=ImportGroup.Action.DEFER)
+        response = self.client.get(reverse("song_candidates"))
+        counts = {int(key): value for key, value in response.json()["counts"].items()}
+        self.assertEqual(counts[short.pk], 2)
+        for song in (short, self.song):
+            detail = self.client.get(reverse("song_detail", args=[song.pk]))
+            self.assertEqual(counts.get(song.pk, 0), sum(row["match"]["score"] > 70 for row in detail.context["candidates"]))
+
+    def test_candidate_pill_counts_only_displayed_scores_above_70(self):
+        song_id = self.song.pk
+
+        def fake_matches(title, aliases):
+            scores = {"Friend of the Devil": 100, "freinddevil": 70, "Completely unrelated": 71}
+            return {song_id: {"song": self.song, "score": scores[title], "reason": "synthetic"}}
+
+        with patch("catalog.corrections.candidate_matches", side_effect=fake_matches):
+            response = self.client.get(reverse("song_candidates"))
+            self.assertEqual(response.json()["counts"][str(song_id)], 2)
+            detail = self.client.get(self.url)
+            self.assertEqual(len(detail.context["candidates"]), 3)
+
+    @patch("catalog.views.unattached_candidate_counts")
+    def test_catalog_loads_full_browser_data_without_candidate_matching(self, match_counts):
+        Song.objects.bulk_create([Song(title=f"Search & match {index:03d}") for index in range(101)])
+        url = reverse("song_list")
+        for params in ({}, {"q": "Search & match", "sort": "-sources", "page": 2}):
+            response = self.client.get(url, params)
+            self.assertEqual(len(response.context["catalog_data"]), 102)
+            self.assertContains(response, 'id="catalog-data"')
+            self.assertContains(response, 'data-sort="sources"')
+            self.assertContains(response, 'data-candidates-url="' + reverse("song_candidates") + '"')
+            self.assertContains(response, 'href="' + reverse("song_frequency") + '">Show rehearsal histogram</a>')
+            self.assertNotContains(response, 'id="frequency-svg"')
+        self.client.force_login(self.member)
+        response = self.client.get(reverse("song_frequency"), {"q": "Search & match 100"})
+        self.assertEqual(len(response.context["catalog_data"]), 102)
+        self.assertTrue(any(row["title"] == "Search & match 100" for row in response.context["catalog_data"]))
+        match_counts.assert_not_called()
+
+    def test_frequency_counts_distinct_rehearsals_by_year_and_hides_organizer_data(self):
+        self.batch.groups.update(action=ImportGroup.Action.LINK, targets=[self.song.pk])
+        apply_batch(self.batch.pk, self.organizer)
+        second = stage_discovery(self.job(
+            [audio("other", "01 Friend of the Devil.mp3")], folder_id="other-session", session_date="2022-02-03",
+        ).pk, self.organizer)
+        second.groups.update(action=ImportGroup.Action.LINK, targets=[self.song.pk])
+        apply_batch(second.pk, self.organizer)
+        shared_folder = SourceFolder.objects.create(
+            provider="google_drive", external_id="shared-folder", root_id="root", name="Synthetic alternate folder",
+            year="2021", inferred_date="2021-01-01", rehearsal=SourceFolder.objects.get(external_id="other-session").rehearsal,
+        )
+        same_rehearsal = TrackSource.objects.create(
+            provider="google_drive", external_id="another-take", folder=shared_folder,
+            filename="Synthetic private track.mp3", mime_type="audio/mpeg",
+            title=self.song.title, normalized_title=normalize(self.song.title),
+        )
+        SongTrack.objects.create(song=self.song, track=same_rehearsal, origin="manual")
+        unknown = stage_discovery(self.job(
+            [audio("unknown", "01 Friend of the Devil.mp3")], folder_id="unknown-session", session_date=None,
+        ).pk, self.organizer)
+        unknown.groups.update(action=ImportGroup.Action.LINK, targets=[self.song.pk])
+        apply_batch(unknown.pk, self.organizer)
+        self.client.force_login(self.member)
+        response = self.client.get(reverse("song_frequency"))
+        self.assertContains(response, 'id="frequency-query"')
+        self.assertContains(response, 'id="frequency-count"')
+        row = response.context["catalog_data"][0]
+        self.assertEqual(row["sources"], 6)
+        self.assertEqual(row["rehearsals"], 3)
+        self.assertEqual(row["years"], {"2023": 1, "2022": 1, "Unknown": 1})
+        self.assertEqual(row["song_url"], reverse("song_page", args=[self.song.pk]))
+        self.assertNotIn("detail_url", row)
+        self.assertNotIn("candidates_url", row)
+        self.assertNotContains(response, "Completely unrelated.mp3")
+        self.assertNotContains(response, "Synthetic private track.mp3")
+        self.assertNotContains(response, "data-candidates-url")
+        self.assertEqual(self.client.get(reverse("song_candidates")).status_code, 403)
+        self.assertEqual(self.client.get(reverse("song_list")).status_code, 403)
+        page = self.client.get(row["song_url"])
+        self.assertContains(page, self.song.title)
+        self.assertContains(page, "3 distinct provisional rehearsals")
+        self.assertNotContains(page, "Synthetic private track.mp3")
+        self.assertNotContains(page, "Rename song")
+        self.assertNotContains(page, "Unattached candidates")
+        self.assertEqual(self.client.post(row["song_url"], {"title": "Changed"}).status_code, 405)
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+        self.client.force_login(self.organizer)
+        self.assertRedirects(self.client.get(row["song_url"]), self.url)
+        self.client.logout()
+        self.assertEqual(self.client.get(reverse("song_frequency")).status_code, 302)
+        self.assertEqual(self.client.get(row["song_url"]).status_code, 302)
+
+    @patch("catalog.views.unattached_candidate_counts")
+    def test_candidate_endpoint_returns_explicit_database_error(self, match_counts):
+        from django.db import OperationalError
+        match_counts.side_effect = OperationalError("synthetic private database detail")
+        response = self.client.get(reverse("song_candidates"))
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("error", response.json())
+        self.assertNotContains(response, "synthetic private", status_code=503)
