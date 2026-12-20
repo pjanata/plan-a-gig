@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Lock ballot | Plan a Gig{% endblock %}
+{% block content %}
+  <h1 class="h2 mb-3">Lock your ballot: {{ gig.name }}</h1>
+  <p>All current candidates have a saved vote. Once locked, you cannot change
+    or add votes unless an organizer unlocks your ballot. The voting cutoff
+    still applies.</p>
+  <form method="post">
+    {% csrf_token %}
+    <button type="submit" class="btn btn-primary">Confirm lock</button>
+    <a href="{% url 'gig_ballot' gig.pk %}" class="btn btn-outline-secondary">Cancel</a>
+  </form>
+{% endblock %}

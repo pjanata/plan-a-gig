@@ -2,7 +2,20 @@
 
 {% block content %}
   <h1 class="h2 mb-3">Welcome, {{ user.get_username }}</h1>
-  <p class="text-body-secondary">Gig planning and voting are not available yet.</p>
+  <h2 class="h4">Your gigs</h2>
+  {% if gigs %}
+    <ul class="list-group mb-4">
+      {% for gig in gigs %}
+        <li class="list-group-item">
+          <a href="{% url 'gig_ballot' gig.pk %}">{{ gig.name }}</a>
+          {% if gig.date %} &middot; {{ gig.date }}{% endif %}
+          {% if gig.venue %} &middot; {{ gig.venue }}{% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="text-body-secondary">You are not eligible for any gigs yet.</p>
+  {% endif %}
   <p><a href="{% url 'song_frequency' %}" class="btn btn-outline-primary">Song rehearsal frequency</a></p>
   {% if is_organizer %}
     <a href="{% url 'organizer_home' %}" class="btn btn-primary">Organizer</a>

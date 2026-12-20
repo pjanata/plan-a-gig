@@ -32,12 +32,16 @@ def gig_create(request):
 @organizer_required
 def gig_edit(request, pk):
     gig = get_object_or_404(Gig, pk=pk)
-    form = GigForm(request.POST if request.method == "POST" else None, instance=gig)
-    if request.method == "POST" and form.is_valid():
+    if request.method == "POST":
         with transaction.atomic():
-            form.save()
-        messages.success(request, "Gig changes saved.")
-        return redirect("gig_edit", pk=gig.pk)
+            gig = get_object_or_404(Gig.objects.select_for_update(), pk=pk)
+            form = GigForm(request.POST, instance=gig)
+            if form.is_valid():
+                form.save()
+                messages.success(request, "Gig changes saved.")
+                return redirect("gig_edit", pk=gig.pk)
+    else:
+        form = GigForm(instance=gig)
     return render(request, "gigs/gig_form.html", {"form": form, "gig": gig})
 
 

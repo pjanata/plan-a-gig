@@ -25,9 +25,10 @@ voting conditions are met.
    - 4: "strongly for"
 
    Members can track their progress, apply a chosen rating to all remaining
-   unvoted candidates, and update their votes until the cutoff. Eligible
-   organizers vote under the same rules as other eligible members. Organizers
-   can see who has voted.
+   unvoted candidates, and update their votes until the cutoff or until they
+   lock their ballot. Organizers can unlock a ballot. Eligible organizers vote
+   under the same rules as other eligible members. Organizers can see who has
+   voted.
 4. Once the cutoff has passed and every eligible member has voted on every
    candidate, members can view a rank-ordered results table. Results remain
    hidden if voting finishes early. If voting is incomplete at the cutoff,
@@ -59,13 +60,13 @@ voting conditions are met.
 3. **Gigs and voting**
    - Model multiple gigs, each with its own eligible members, candidate
      songs, cutoff, and one vote per member/song/gig. Gig details, eligible
-     member assignment, and candidate selection are implemented; cutoff and
-     voting remain to be built.
+     member assignment, candidate selection, timezone-aware cutoff, and voting
+     are implemented.
    - Provide organizer screens to configure a gig and member screens to
      vote and see their progress. Allow organizers to extend a deadline and
      enforce the current cutoff on the server.
    - Recalculate voting completion when the eligible member or song list
-     changes, so newly required votes are reflected in results access.
+     changes, so newly required votes are reflected in future results access.
    - See the proposed [voting workflow](voting.md) for reducing member effort
      without treating an unvoted song as a zero.
 4. **Results**

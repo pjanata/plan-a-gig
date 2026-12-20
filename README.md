@@ -2,7 +2,7 @@
 
 A Django site for planning gigs. The current foundation provides private
 member login, an organizer role, Google Drive discovery, an organizer-reviewed
-song catalog import, and basic gig member assignment; voting is not yet
+song catalog import, gig setup, and member voting. Ranked results are not yet
 implemented. See the [development plan](docs/development-plan.md).
 
 The member-facing pages use Bootstrap CSS from jsDelivr. Browsers need access
@@ -106,8 +106,22 @@ selection and cannot sign in. A new gig starts with the current catalog as
 candidate songs; organizers can change the selection from the gig page. Search
 and sorting cover the whole catalog, and select/deselect all applies to all
 search matches across pages. Save to persist changes. New catalog songs are
-not automatically added to existing gigs. Voting and per-gig access
-enforcement will be implemented later.
+not automatically added to existing gigs.
+
+Set a voting cutoff and its IANA timezone on the gig page to open voting for
+eligible members. The cutoff is interpreted in the selected timezone, including
+daylight saving time; ambiguous or nonexistent local times must be changed.
+Changing the timezone reinterprets the displayed cutoff time. Eligible
+members can open their ballot from the home page, select ratings that save
+immediately, search candidates, and review and confirm a rating for all
+remaining unvoted songs. Saved cards hide automatically; uncheck **Hide saved
+votes** to review or change them. Individual voting requires JavaScript.
+After rating every candidate, members can confirm **Lock ballot**. An
+organizer can unlock it from voting progress; the cutoff still applies.
+Voting closes at the cutoff; extending it into the future reopens voting for
+unlocked ballots. Organizers can view each eligible member's progress without
+seeing individual ratings. Ranked results are not yet available. See the
+[voting workflow](docs/voting.md).
 
 ## Configuration and deployment
 

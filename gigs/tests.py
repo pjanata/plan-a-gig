@@ -24,7 +24,7 @@ class GigMembershipTests(TestCase):
         self.client.force_login(self.organizer)
         response = self.client.post(
             reverse("gig_create"),
-            {"name": "New gig", "eligible_members": [self.organizer.pk, self.other.pk]},
+            {"name": "New gig", "voting_timezone": "UTC", "eligible_members": [self.organizer.pk, self.other.pk]},
         )
         gig = Gig.objects.get(name="New gig")
         self.assertRedirects(response, reverse("gig_edit", args=[gig.pk]))
@@ -33,7 +33,7 @@ class GigMembershipTests(TestCase):
 
         response = self.client.post(
             reverse("gig_edit", args=[gig.pk]),
-            {"name": "Renamed gig", "eligible_members": [self.member.pk]},
+            {"name": "Renamed gig", "voting_timezone": "UTC", "eligible_members": [self.member.pk]},
         )
         self.assertRedirects(response, reverse("gig_edit", args=[gig.pk]))
         gig.refresh_from_db()
@@ -41,11 +41,11 @@ class GigMembershipTests(TestCase):
         self.assertCountEqual(gig.eligible_members.all(), [self.member])
         self.assertCountEqual(self.gig.eligible_members.all(), [self.member])
 
-        self.client.post(reverse("gig_edit", args=[gig.pk]), {"name": "Renamed gig"})
+        self.client.post(reverse("gig_edit", args=[gig.pk]), {"name": "Renamed gig", "voting_timezone": "UTC"})
         self.assertFalse(gig.eligible_members.exists())
         self.client.post(
             reverse("gig_edit", args=[gig.pk]),
-            {"name": "Renamed gig", "eligible_members": [self.member.pk]},
+            {"name": "Renamed gig", "voting_timezone": "UTC", "eligible_members": [self.member.pk]},
         )
         self.assertCountEqual(gig.eligible_members.all(), [self.member])
 
@@ -99,7 +99,7 @@ class GigSetupTests(TestCase):
     def test_create_and_edit_details_and_snapshot_catalog(self):
         response = self.client.post(
             reverse("gig_create"),
-            {"name": "Concert", "venue": "The Hall", "date": "2027-06-30"},
+            {"name": "Concert", "venue": "The Hall", "date": "2027-06-30", "voting_timezone": "UTC"},
         )
         gig = Gig.objects.get(name="Concert")
         self.assertRedirects(response, reverse("gig_edit", args=[gig.pk]))
@@ -112,7 +112,7 @@ class GigSetupTests(TestCase):
 
         response = self.client.post(
             reverse("gig_edit", args=[gig.pk]),
-            {"name": "Concert", "venue": "Other Hall", "date": "2027-07-01"},
+            {"name": "Concert", "venue": "Other Hall", "date": "2027-07-01", "voting_timezone": "UTC"},
         )
         self.assertRedirects(response, reverse("gig_edit", args=[gig.pk]))
         gig.refresh_from_db()
@@ -193,4 +193,8 @@ class GigCandidateMigrationTests(TransactionTestCase):
         Song.objects.create(title="Existing song")
         executor = MigrationExecutor(connection)
         executor.migrate([("gigs", "0002_gig_candidate_songs_gig_date_gig_venue")])
-        self.assertEqual(Gig.objects.get(pk=gig.pk).candidate_songs.count(), 1)
+        migrated_apps = executor.loader.project_state([("gigs", "0002_gig_candidate_songs_gig_date_gig_venue")]).apps
+        migrated_gig = migrated_apps.get_model("gigs", "Gig").objects.get(pk=gig.pk)
+        self.assertEqual(migrated_gig.candidate_songs.count(), 1)
+        executor = MigrationExecutor(connection)
+        executor.migrate(executor.loader.graph.leaf_nodes())

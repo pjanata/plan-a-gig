@@ -1,10 +1,10 @@
 # Gig voting: proposed workflow
 
-This is a proposal for discussion, not implemented behavior. It builds on the
+The member ballot and organizer progress screen are implemented. Ranked
+results are not yet implemented. This builds on the
 [development plan](development-plan.md): organizers choose each gig's eligible
 members; the full catalog is the starting candidate list; members rate
-candidates from 0 to 4; results are available only after the cutoff and when
-every eligible member has voted on every candidate.
+candidates from 0 to 4.
 
 ## Recommendation
 
@@ -31,6 +31,11 @@ explain the selected rating and its effect.
 - Organizers can extend a cutoff. Eligible organizers vote under the same
   rules as other eligible members. Organizers can see who has voted and who
   has completed voting.
+- Setting a cutoff opens voting for eligible members immediately if the
+  cutoff is in the future. Select an IANA timezone for the local cutoff; the
+  server stores the corresponding instant. Ambiguous or nonexistent local
+  times at daylight-saving transitions are rejected. Changing the timezone
+  reinterprets the displayed local cutoff time.
 
 ## Member experience
 
@@ -45,20 +50,24 @@ explain the selected rating and its effect.
    rehearsal folders may not yet be resolved.
 2. Provide title search across the entire gig candidate list, including
    already-rated and zero-frequency songs, and clear the search to return to
-   browsing. Offer an all/rated/unvoted filter and make it easy to find and
-   change an existing vote. A zero result should say that no *candidates*
+   browsing. Make it easy to find and change an existing vote. A zero result
+   should say that no *candidates*
    match, not imply the song is absent from the catalog.
-3. Allow ratings to be saved incrementally so members can leave and return.
-   Clearly distinguish saved ratings from unsaved edits; show errors and
-   preserve unsaved input when a save fails. Search, filtering, and navigation
-   must not silently discard edits. Members can change saved ratings until the
-   cutoff.
+3. Selecting a rating immediately saves it on the server. A green check
+   confirms success. Saved and unvoted cards appear together, and saved cards
+   remain visible by default. Members can hide or show saved cards in the
+   current search results without leaving the ballot. Individual voting
+   requires JavaScript. Show errors and
+   retain the selection for retry if a save fails;
+   warn before leaving with pending or failed saves. Members can change saved
+   ratings until the cutoff or until they lock the ballot.
 4. Offer **Rate remaining songs** with a choice of any value from 0 to 4. It
    applies to all currently unvoted candidates in the gig, not just the
-   visible search results or page. The confirmation states the chosen value
-   and its meaning, the count, the scope, and that existing ratings are
-   preserved. Require any unsaved individual edits to be saved or explicitly
-   discarded first, so they cannot be mistaken for unvoted songs. Cancel
+   visible search results or page. The confirmation lists the affected songs
+   and states the chosen value and its meaning, the count, the scope, and that
+   existing ratings are preserved. Require any pending or failed individual
+   saves to be resolved before continuing, so they cannot be mistaken for
+   unvoted songs. Cancel
    leaves votes unchanged. Recheck eligibility, cutoff, candidates, and
    existing votes on the server when applying the action; reject a stale
    confirmation if its affected set has changed and ask the member to review
@@ -66,10 +75,12 @@ explain the selected rating and its effect.
 5. Show completion when every current candidate has a saved numeric rating.
    A member can complete the ballot entirely through individual votes, through
    the bulk action, or through a combination. Completion does not make
-   results visible before the cutoff.
+   results visible before the cutoff. Once complete, the member can confirm
+   **Lock ballot**. A locked ballot cannot be changed until an organizer
+   unlocks it; the voting cutoff still applies after unlocking.
 
-Use pagination or another responsive browsing approach if needed; ordering and
-search must apply to the entire candidate set, not just the visible page.
+The responsive card grid shows the entire matching candidate set; ordering and
+search apply to the entire gig.
 Changes to catalog frequency can reorder songs, so navigation must not lose
 votes or mistake an item for a different song.
 
@@ -79,7 +90,9 @@ votes or mistake an item for a different song.
   previously used the bulk action. Completion is recalculated, and members
   must explicitly rate the new candidate or confirm another bulk action.
   A newly eligible member likewise has outstanding votes. Communicate the
-  changed completion status; do not silently assign new votes.
+  changed completion status; do not silently assign new votes. A locked ballot
+  stays locked when a candidate is added; an organizer must unlock it before
+  the member can vote on the new candidate.
 - When a member is removed from eligibility, ignore their votes in completion,
   vote counts, averages, and zero markers. Exclude removed candidates from
   completion and results. Retain the votes: if a member or candidate is
@@ -88,9 +101,11 @@ votes or mistake an item for a different song.
   unvoted. Recalculate progress and results access after each change.
   Additions and removals are expected to be uncommon.
 - At or after the cutoff, reject new and changed votes on the server. An
-  extension reopens voting until the new cutoff. Results remain hidden until
-  the cutoff has passed and all current eligible members have rated all
-  current candidates. Recheck these conditions on every results request.
+  extension reopens voting until the new cutoff. When results are implemented,
+  they must remain hidden until the cutoff has passed and all current
+  eligible members have rated all current candidates. Recheck these
+  conditions on every results request. Ballot locks are not a condition for
+  results access.
 - Store one numeric vote per gig, member, and candidate; no record means
   unvoted, not 0 or 2. Applying bulk votes should be atomic and preserve
   existing votes, including when another request changes them concurrently.

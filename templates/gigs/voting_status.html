@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Voting progress | Plan a Gig{% endblock %}
+{% block content %}
+  <h1 class="h2 mb-3">Voting progress: {{ gig.name }}</h1>
+  <p>{{ total }} current candidates. Individual ratings are not shown.</p>
+  {% if members %}
+    <div class="table-responsive"><table class="table table-striped">
+      <thead><tr><th scope="col">Member</th><th scope="col">Progress</th><th scope="col">Status</th><th scope="col">Ballot</th></tr></thead>
+      <tbody>{% for member in members %}
+        <tr><td>{{ member.user.get_username }}{% if not member.user.is_active %} (inactive){% endif %}</td>
+          <td>{{ member.rated }} of {{ total }}</td>
+          <td>{% if not total %}No candidates{% elif member.complete %}Complete{% elif member.rated %}In progress{% else %}Not started{% endif %}</td>
+          <td>{% if member.locked %}
+            Locked
+            <form method="post" action="{% url 'gig_unlock_ballot' gig.pk member.user.pk %}" class="d-inline">
+              {% csrf_token %}<button type="submit" class="btn btn-outline-secondary btn-sm">Unlock ballot</button>
+            </form>
+          {% else %}Unlocked{% endif %}</td></tr>
+      {% endfor %}</tbody>
+    </table></div>
+  {% else %}<p>No eligible members.</p>{% endif %}
+  <a href="{% url 'gig_edit' gig.pk %}">Back to gig</a>
+{% endblock %}

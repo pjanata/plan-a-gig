@@ -5,6 +5,7 @@ from django.urls import path
 from catalog import views as catalog_views
 from drive import views as drive_views
 from gigs import views as gigs_views
+from gigs import voting_views
 from members import views
 from members.forms import LoginForm
 
@@ -23,6 +24,12 @@ urlpatterns = [
     path("organizer/gigs/new/", gigs_views.gig_create, name="gig_create"),
     path("organizer/gigs/<int:pk>/", gigs_views.gig_edit, name="gig_edit"),
     path("organizer/gigs/<int:pk>/songs/", gigs_views.gig_songs, name="gig_songs"),
+    path("organizer/gigs/<int:pk>/voting-status/", voting_views.voting_status, name="gig_voting_status"),
+    path("organizer/gigs/<int:pk>/members/<int:member_id>/unlock/", voting_views.unlock_ballot, name="gig_unlock_ballot"),
+    path("gigs/<int:pk>/vote/", voting_views.ballot, name="gig_ballot"),
+    path("gigs/<int:pk>/vote/lock/", voting_views.lock_ballot, name="gig_lock_ballot"),
+    path("gigs/<int:pk>/vote/bulk/review/", voting_views.bulk_review, name="gig_bulk_review"),
+    path("gigs/<int:pk>/vote/bulk/confirm/", voting_views.bulk_confirm, name="gig_bulk_confirm"),
     path("organizer/discovery/", drive_views.discovery_index, name="discovery_index"),
     path(
         "organizer/discovery/<uuid:job_id>/",

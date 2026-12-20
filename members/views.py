@@ -2,13 +2,17 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import redirect, render
 
+from gigs.models import Gig
 from members.access import is_organizer, organizer_required
 from members.forms import MemberCreationForm
 
 
 @login_required
 def home(request):
-    return render(request, "members/home.html", {"is_organizer": is_organizer(request.user)})
+    return render(request, "members/home.html", {
+        "is_organizer": is_organizer(request.user),
+        "gigs": Gig.objects.filter(eligible_members=request.user).order_by("date", "name", "pk"),
+    })
 
 
 @organizer_required

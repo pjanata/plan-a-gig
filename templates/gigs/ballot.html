@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% load static tz %}
+{% block title %}Vote: {{ gig.name }} | Plan a Gig{% endblock %}
+{% block head %}<script type="module" src="{% static 'gigs/ballot.mjs' %}"></script>{% endblock %}
+{% block content %}
+  <h1 class="h2 mb-3">Vote: {{ gig.name }}</h1>
+  {% if gig.voting_cutoff %}
+    <p>Voting cutoff: <strong>{{ gig.voting_cutoff|timezone:gig.voting_timezone|date:"N j, Y, P T" }}</strong> ({{ gig.voting_timezone }}).
+      {% if not open %}Voting is closed.{% endif %}</p>
+  {% else %}
+    <p>Voting is not open: the organizer has not set a cutoff.</p>
+  {% endif %}
+  {% if locked %}
+    <p class="alert alert-info">Your ballot is locked. Ask an organizer to unlock it before changing votes.</p>
+  {% else %}
+    <form method="get" action="{% url 'gig_lock_ballot' gig.pk %}" data-leaves-ballot class="mb-3">
+      <button id="lock-ballot" type="submit" class="btn btn-primary" {% if remaining or not total %}disabled{% endif %}>Lock ballot</button>
+      <span class="text-body-secondary">Rate every candidate before locking.</span>
+    </form>
+  {% endif %}
+  <h2 class="h4">Your progress</h2>
+  <p id="ballot-progress-text">{{ rated }} of {{ total }} rated; {{ remaining }} remaining.</p>
+  <div id="ballot-progress" class="progress mb-4" role="progressbar" aria-label="Voting progress" aria-valuenow="{{ percent }}" aria-valuemin="0" aria-valuemax="100">
+    <div class="progress-bar" style="width: {{ percent }}%">{{ percent }}%</div>
+  </div>
+  <p id="ballot-notice" class="alert alert-warning" role="alert" hidden></p>
+  {% if error %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endif %}
+  {% if open and remaining and not locked %}
+    <form method="post" action="{% url 'gig_bulk_review' gig.pk %}" id="bulk-vote-form" class="mb-4" data-leaves-ballot>
+      {% csrf_token %}
+      <label for="bulk-rating" class="form-label">Rate all remaining unvoted candidates</label>
+      <div class="d-flex flex-wrap gap-2">
+        <select id="bulk-rating" name="rating" class="form-select w-auto" required>
+          <option value="">Choose a rating</option>
+          {% for value, label in ratings %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+        </select>
+        <button type="submit" class="btn btn-outline-primary">Review bulk vote</button>
+      </div>
+    </form>
+  {% endif %}
+  <form method="get" class="mb-4" data-leaves-ballot>
+    <div class="row g-2 align-items-end">
+      <div class="col-md-6">
+        <label for="ballot-search" class="form-label">Search candidate titles</label>
+        <input id="ballot-search" name="q" value="{{ query }}" type="search" class="form-control">
+      </div>
+      <div class="col-md-auto">
+        <button type="submit" class="btn btn-primary">Search</button>
+        <a href="{% url 'gig_ballot' gig.pk %}" class="btn btn-outline-secondary">Clear</a>
+      </div>
+    </div>
+  </form>
+  <p>{{ songs|length }} matching candidates, ordered by rehearsal frequency.</p>
+  <label class="form-check mb-3">
+    <input id="hide-rated" class="form-check-input" type="checkbox" disabled>
+    <span class="form-check-label">Hide saved votes in these results</span>
+  </label>
+  <p id="hidden-votes-notice" class="text-body-secondary" role="status" hidden></p>
+  <p id="ballot-loading" class="alert alert-warning">Individual voting requires JavaScript. If the controls remain unavailable, enable JavaScript and reload.</p>
+  <div id="ballot-cards" class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 row-cols-xl-4 g-3 mb-4"
+       data-can-vote="{% if open and not locked %}true{% else %}false{% endif %}"
+       data-total="{{ total }}" data-remaining="{{ remaining }}">
+    {% for song in songs %}
+      <div class="col ballot-card" data-state="{% if song.error %}error{% elif song.rating is not None %}saved{% else %}unvoted{% endif %}">
+        <div class="card h-100">
+          <div class="card-body">
+            <form method="post" class="vote-card-form">
+              {% csrf_token %}
+              <input type="hidden" name="song_id" value="{{ song.id }}">
+              <fieldset disabled>
+                <legend class="h5">{{ song.title }}
+                  <span class="text-success vote-check" role="img" aria-label="Vote saved"{% if song.rating is None or song.error %} hidden{% endif %}>✓</span>
+                </legend>
+                <div class="d-grid gap-2">
+                  {% for value, label in ratings %}
+                    <label><input type="radio" name="rating" value="{{ value }}"{% if song.selected_rating == value %} checked{% endif %}> {{ label }}</label>
+                  {% endfor %}
+                </div>
+              </fieldset>
+              <p class="vote-message text-danger mt-2 mb-0" role="status" aria-live="polite">{% if song.error %}{{ song.error }}{% endif %}</p>
+              <button type="button" class="btn btn-outline-secondary btn-sm vote-retry mt-2"{% if not song.error %} hidden{% endif %}>Retry saving</button>
+              <a href="{{ request.get_full_path }}" class="vote-reload ms-2"{% if not song.error %} hidden{% endif %}>Reload ballot</a>
+            </form>
+          </div>
+        </div>
+      </div>
+    {% empty %}
+      <p>No matching candidates.</p>
+    {% endfor %}
+  </div>
+  <a href="{% url 'home' %}">Back to home</a>
+{% endblock %}
