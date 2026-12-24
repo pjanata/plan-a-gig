@@ -6,9 +6,12 @@ import tempfile
 from pathlib import Path
 
 from django.contrib.auth import get_user_model
-from django.contrib.auth.models import Group
+from django.contrib.auth.models import Group, Permission
 from django.test import Client, SimpleTestCase, TestCase
 from django.urls import reverse
+
+from catalog.models import Song
+from gigs.models import BallotLock, Gig, Vote
 
 
 class AccessTests(TestCase):
@@ -25,7 +28,7 @@ class AccessTests(TestCase):
         )
 
     def test_anonymous_users_are_redirected_to_login(self):
-        for name in ("home", "organizer_home"):
+        for name in ("home", "member_list"):
             with self.subTest(name=name):
                 response = self.client.get(reverse(name))
                 self.assertRedirects(
@@ -38,20 +41,49 @@ class AccessTests(TestCase):
         )
         self.assertRedirects(response, reverse("home"))
         self.assertContains(self.client.get(reverse("home")), "Welcome, member")
-        self.assertNotContains(self.client.get(reverse("home")), 'href="/organizer/"')
-        self.assertEqual(self.client.get(reverse("organizer_home")).status_code, 403)
+        self.assertNotContains(self.client.get(reverse("home")), f'href="{reverse("member_list")}"')
+        self.assertEqual(self.client.get(reverse("member_list")).status_code, 403)
         self.assertEqual(self.client.get(reverse("admin:index")).status_code, 302)
 
     def test_organizer_has_member_and_organizer_access_but_not_admin(self):
         self.client.force_login(self.organizer)
-        self.assertContains(self.client.get(reverse("home")), 'href="/organizer/"')
-        self.assertEqual(self.client.get(reverse("organizer_home")).status_code, 200)
+        self.assertContains(self.client.get(reverse("home")), f'href="{reverse("member_list")}"')
+        self.assertEqual(self.client.get(reverse("member_list")).status_code, 200)
         self.assertEqual(self.client.get(reverse("admin:index")).status_code, 302)
 
     def test_superuser_can_access_organizer_and_admin(self):
         self.client.force_login(self.admin)
-        self.assertEqual(self.client.get(reverse("organizer_home")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("member_list")).status_code, 200)
         self.assertEqual(self.client.get(reverse("admin:index")).status_code, 200)
+
+    def test_organizer_home_and_button_are_removed(self):
+        self.client.force_login(self.organizer)
+        self.assertNotContains(self.client.get(reverse("home")), 'href="/organizer/"')
+        self.assertEqual(self.client.get("/organizer/").status_code, 404)
+
+    def test_navigation_reflects_role_on_multiple_pages(self):
+        for user in (self.member, self.organizer, self.admin):
+            self.client.force_login(user)
+            for page in ("home", "song_frequency"):
+                with self.subTest(user=user.username, page=page):
+                    response = self.client.get(reverse(page))
+                    self.assertEqual(response.status_code, 200)
+                    nav = response.content.decode().split("</nav>", 1)[0]
+                    self.assertIn(f'action="{reverse("logout")}"', nav)
+                    self.assertIn(f'href="{reverse("catalog_home")}"', nav)
+                    if user == self.member:
+                        self.assertIn(f'href="{reverse("home")}">Gigs</a>', nav)
+                        for name in ("member_list", "gig_list"):
+                            self.assertNotIn(f'href="{reverse(name)}"', nav)
+                    else:
+                        for name in ("member_list", "gig_list"):
+                            self.assertIn(f'href="{reverse(name)}"', nav)
+
+    def test_anonymous_navigation_has_no_account_links(self):
+        response = self.client.get(reverse("login"))
+        nav = response.content.decode().split("</nav>", 1)[0]
+        for name in ("member_list", "gig_list", "catalog_home", "logout"):
+            self.assertNotIn(reverse(name), nav)
 
     def test_invalid_or_inactive_login_is_rejected(self):
         response = self.client.post(
@@ -69,23 +101,24 @@ class AccessTests(TestCase):
         )
 
     def test_login_form_displays_field_errors_and_preserves_next(self):
+        destination = reverse("member_list")
         response = self.client.post(
-            reverse("login"), {"username": "", "password": "", "next": "/organizer/"}
+            reverse("login"), {"username": "", "password": "", "next": destination}
         )
         self.assertContains(response, 'for="id_username"')
         self.assertContains(response, 'id="id_username_error"')
         self.assertContains(response, "This field is required.", count=2)
-        self.assertContains(response, 'name="next" value="/organizer/"')
+        self.assertContains(response, f'name="next" value="{destination}"')
 
         response = self.client.post(
             reverse("login"),
             {
                 "username": "organizer",
                 "password": "organizer-password",
-                "next": "/organizer/",
+                "next": destination,
             },
         )
-        self.assertRedirects(response, reverse("organizer_home"))
+        self.assertRedirects(response, destination)
 
     def test_logout_requires_post_and_ends_session(self):
         self.client.force_login(self.member)
@@ -172,6 +205,132 @@ class MemberCreationTests(TestCase):
         client = Client(enforce_csrf_checks=True)
         client.force_login(self.organizer)
         self.assertEqual(client.post(reverse("member_create"), {}).status_code, 403)
+
+
+class MemberManagementTests(TestCase):
+    def setUp(self):
+        users = get_user_model().objects
+        self.organizer = users.create_user(username="organizer", password="organizer-password")
+        self.organizer.groups.add(Group.objects.get(name="Organizers"))
+        self.admin = users.create_superuser(username="admin", password="admin-password")
+        self.member = users.create_user(
+            username="musician", first_name="Alex", last_name="Example",
+            password="member-password",
+        )
+        self.inactive = users.create_user(username="inactive", is_active=False)
+        self.client.force_login(self.organizer)
+
+    def url(self, name, member=None):
+        return reverse(name, args=[(member or self.member).pk])
+
+    def test_catalog_page_links_to_catalog_tools(self):
+        response = self.client.get(reverse("catalog_home"))
+        for name in ("song_list", "orphan_list", "discovery_index"):
+            self.assertContains(response, f'href="{reverse(name)}"')
+        for name in ("song_list", "discovery_index"):
+            self.assertContains(self.client.get(reverse(name)), f'href="{reverse("catalog_home")}"')
+
+    def test_directory_search_filter_and_privileged_accounts(self):
+        response = self.client.get(reverse("member_list"), {"q": "alex example", "status": "active"})
+        self.assertContains(response, "musician")
+        self.assertNotContains(response, self.url("member_detail", self.inactive))
+        response = self.client.get(reverse("member_list"), {"status": "inactive"})
+        self.assertContains(response, self.url("member_detail", self.inactive))
+        self.assertNotContains(response, self.url("member_detail"))
+        response = self.client.get(reverse("member_list"), {"q": "no-such-member"})
+        self.assertContains(response, "No members match")
+        response = self.client.get(reverse("member_list"), {"status": "invalid"})
+        self.assertContains(response, "Select a valid choice")
+        response = self.client.get(reverse("member_list"))
+        self.assertContains(response, self.url("member_detail", self.admin))
+        self.assertContains(response, "Organizer")
+        self.assertContains(self.client.get(self.url("member_detail", self.admin)), "read-only")
+
+    def test_edit_validation_and_privilege_fields_are_not_writable(self):
+        url = self.url("member_detail")
+        response = self.client.post(url, {
+            "username": "ORGANIZER", "first_name": "Changed", "last_name": "Example",
+        })
+        self.assertContains(response, "A user with that username already exists.")
+        self.member.refresh_from_db()
+        self.assertEqual(self.member.username, "musician")
+        response = self.client.post(url, {
+            "username": "new-name", "first_name": "Updated", "last_name": "Person",
+            "is_active": "", "is_staff": "on", "is_superuser": "on",
+            "groups": Group.objects.get(name="Organizers").pk,
+        })
+        self.assertRedirects(response, url)
+        self.member.refresh_from_db()
+        self.assertEqual((self.member.username, self.member.first_name), ("new-name", "Updated"))
+        self.assertTrue(self.member.is_active)
+        self.assertFalse(self.member.is_staff or self.member.is_superuser or self.member.groups.exists())
+
+    def test_privileged_targets_reject_all_mutations(self):
+        staff = get_user_model().objects.create_user(username="staff", is_staff=True)
+        grouped = get_user_model().objects.create_user(username="grouped")
+        grouped.groups.add(Group.objects.create(name="Other"))
+        permitted = get_user_model().objects.create_user(username="permitted")
+        permitted.user_permissions.add(Permission.objects.get(codename="view_user"))
+        for target in (self.organizer, self.admin, staff, grouped, permitted):
+            for name in ("member_detail", "member_deactivate", "member_reactivate"):
+                with self.subTest(target=target.username, action=name):
+                    self.assertEqual(self.client.post(self.url(name, target), {
+                        "username": "modified",
+                    }).status_code, 403)
+            target.refresh_from_db()
+            self.assertNotEqual(target.username, "modified")
+            self.assertTrue(target.is_active)
+
+    def test_deactivation_and_reactivation_preserve_gig_data_and_block_session(self):
+        gig = Gig.objects.create(name="Practice gig")
+        gig.eligible_members.add(self.member)
+        song = Song.objects.create(title="Song")
+        gig.candidate_songs.add(song)
+        vote = Vote.objects.create(gig=gig, song=song, member=self.member, rating=2)
+        lock = BallotLock.objects.create(gig=gig, member=self.member)
+        member_client = Client()
+        member_client.force_login(self.member)
+        url = self.url("member_deactivate")
+        self.assertContains(self.client.get(url), "eligibility, votes, and ballot locks")
+        self.member.refresh_from_db()
+        self.assertTrue(self.member.is_active)
+        self.assertRedirects(self.client.post(url), self.url("member_detail"))
+        self.member.refresh_from_db()
+        self.assertFalse(self.member.is_active)
+        self.assertRedirects(member_client.get(reverse("home")), reverse("login") + "?next=/")
+        self.assertFalse(member_client.login(username="musician", password="member-password"))
+        self.assertContains(self.client.get(self.url("member_detail")), "remains eligible")
+        self.assertTrue(gig.eligible_members.filter(pk=self.member.pk).exists())
+        self.assertTrue(Vote.objects.filter(pk=vote.pk).exists())
+        self.assertTrue(BallotLock.objects.filter(pk=lock.pk).exists())
+        self.assertRedirects(self.client.post(self.url("member_reactivate")), self.url("member_detail"))
+        self.member.refresh_from_db()
+        self.assertTrue(self.member.is_active)
+        self.assertTrue(member_client.login(username="musician", password="member-password"))
+        self.assertTrue(gig.eligible_members.filter(pk=self.member.pk).exists())
+        self.assertTrue(Vote.objects.filter(pk=vote.pk).exists())
+        self.assertTrue(BallotLock.objects.filter(pk=lock.pk).exists())
+
+    def test_access_and_csrf_are_enforced(self):
+        endpoints = [
+            (reverse("member_list"), "get"),
+            (self.url("member_detail"), "get"),
+            (self.url("member_deactivate"), "post"),
+            (self.url("member_reactivate"), "post"),
+        ]
+        for user, expected in ((None, 302), (self.member, 403), (self.admin, 200)):
+            client = Client()
+            if user:
+                client.force_login(user)
+            for url, method in endpoints:
+                with self.subTest(user=user, url=url):
+                    response = getattr(client, method)(url)
+                    self.assertEqual(response.status_code, 302 if user == self.admin and method == "post" else expected)
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.organizer)
+        for name in ("member_detail", "member_deactivate", "member_reactivate"):
+            self.assertEqual(client.post(self.url(name), {}).status_code, 403)
+        self.assertEqual(client.get(self.url("member_reactivate")).status_code, 405)
 
 
 class ConfigurationTests(SimpleTestCase):

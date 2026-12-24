@@ -73,6 +73,12 @@ recomputing candidate matches. Candidate counts load separately once and show
 a retry option on failure. This uses local JavaScript and SVG, with no new
 browser-package or CDN dependency.
 
+All logged-in members can open **Catalog** from the top navigation. They can
+browse and search the song list, view associated source details, and browse
+orphan sources. Members have read-only access; organizers can also edit
+songs and source associations. Discovery jobs and draft imports remain
+private to their owner.
+
 All logged-in members can open **Song rehearsal frequency** from their home
 page. The chart stacks distinct rehearsal counts by year for all canonical songs and provides
 hover/keyboard tooltips. Unknown dates are separate; counts remain provisional
@@ -82,20 +88,29 @@ discovery details are exposed to members.
 Use the histogram's song-title search to filter the chart, including songs with
 zero rehearsals; clear the search to show the full catalog again.
 Select a song title to open its page. Organizers can manage sources there;
-other members see a read-only rehearsal count.
+other members see the associated sources and rehearsal count without editing controls.
 
 ## Accounts and roles
 
+The top navigation gives organizers access to **Members**, **Gigs**, and
+**Catalog**. For other members, **Gigs** opens their eligible gigs and
+**Catalog** provides read-only catalog access. The
+**Plan a Gig** link returns all signed-in users to their own gigs.
+
 There is no public registration. A superuser can create accounts under
-**Users** at `/admin/`. Organizers can also create ordinary member accounts
-from the organizer area; they set an initial password and must provide the
-credentials to the member securely. New accounts are not organizers or
-administrators. Members sign in at `/accounts/login/`. To designate an
-organizer, a superuser edits the user in the admin and adds them to the
-**Organizers** group. Organizers have normal member access plus the organizer
-area; this role does not grant Django admin access. Superusers also have access
-to the organizer area. Disable a user's **Active** status to prevent further
-sign-in.
+**Users** at `/admin/`. Organizers can create and manage ordinary member
+accounts under **Members**; they set an initial password and must
+provide the credentials to the member securely. New accounts are not organizers
+or administrators. Organizers can edit member names and usernames and
+deactivate or reactivate ordinary accounts. Deactivation blocks sign-in
+without changing gig eligibility. Privileged accounts are read-only in the
+member area. See [member management](docs/member-management.md).
+
+Members sign in at `/accounts/login/`. To designate an organizer, a superuser
+edits the user in the admin and adds them to the **Organizers** group.
+Organizers have normal member access plus the organizer area; this role does
+not grant Django admin access. Superusers also have access to the organizer
+area.
 
 There is no password reset or email integration yet; a superuser can change a
 member's password in the admin.

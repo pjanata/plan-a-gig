@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+
+{% block title %}Members | Plan a Gig{% endblock %}
+{% block content %}
+  <h1 class="h2 mb-3">Members</h1>
+  <p><a class="btn btn-primary" href="{% url 'member_create' %}">Create member</a></p>
+  <form method="get" class="mb-4">
+    {% include "members/form_fields.html" %}
+    <button class="btn btn-outline-primary" type="submit">Search</button>
+    <a href="{% url 'member_list' %}" class="btn btn-outline-secondary">Clear</a>
+  </form>
+  {% if members %}
+    <div class="table-responsive">
+      <table class="table">
+        <thead><tr><th>Username</th><th>Name</th><th>Status</th><th>Role</th></tr></thead>
+        <tbody>
+          {% for member in members %}
+            <tr>
+              <td><a href="{% url 'member_detail' member.pk %}">{{ member.username }}</a></td>
+              <td>{{ member.get_full_name|default:"—" }}</td>
+              <td>{% if member.is_active %}Active{% else %}Inactive{% endif %}</td>
+              <td>{% if member.organizer_role %}Organizer{% elif member.privileged_account %}Privileged{% else %}Member{% endif %}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% elif form.is_valid %}
+    {% if has_accounts %}<p>No members match your search or filter.</p>{% else %}<p>No member accounts yet.</p>{% endif %}
+  {% endif %}
+  <a href="{% url 'home' %}">Back to home</a>
+{% endblock %}

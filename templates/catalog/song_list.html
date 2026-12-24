@@ -3,14 +3,14 @@
 {% block title %}Songs | Plan a Gig{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="{% static 'catalog/catalog.css' %}">
-<script type="module" src="{% static 'catalog/catalog.mjs' %}?v=frequency-search-20261219"></script>
+<script type="module" src="{% static 'catalog/catalog.mjs' %}?v=readonly-catalog-20261223"></script>
 {% endblock %}
 {% block content %}
 <h1 class="h2">Song catalog</h1>
-<p><a href="{% url 'orphan_list' %}">Orphan sources</a> &middot; <a href="{% url 'organizer_home' %}">Organizer home</a></p>
+<p><a href="{% url 'orphan_list' %}">Orphan sources</a> &middot; <a href="{% url 'catalog_home' %}">Catalog home</a></p>
 <p><a href="{% url 'song_frequency' %}">Show rehearsal histogram</a></p>
 {{ catalog_data|json_script:"catalog-data" }}
-<section id="catalog" data-candidates-url="{% url 'song_candidates' %}">
+<section id="catalog"{% if is_organizer %} data-candidates-url="{% url 'song_candidates' %}"{% endif %}>
   <form id="catalog-search" role="search" class="mb-3">
     <label for="song-search" class="form-label">Search song titles</label>
     <div class="d-flex gap-2">
@@ -20,9 +20,9 @@
     </div>
   </form>
   <p id="catalog-summary" aria-live="polite">{{ catalog_data|length }} songs.</p>
-  <p id="candidate-status" role="status">Candidate counts (matches above 70%) load separately; sorting and search do not recompute them.</p>
-  <button type="button" id="retry-candidates" class="btn btn-outline-secondary mb-3" hidden>Retry candidate counts</button>
-  <noscript><p>Enable JavaScript for sorting, search, and candidate counts. The full catalog remains listed below.</p></noscript>
+  {% if is_organizer %}<p id="candidate-status" role="status">Candidate counts (matches above 70%) load separately; sorting and search do not recompute them.</p>
+  <button type="button" id="retry-candidates" class="btn btn-outline-secondary mb-3" hidden>Retry candidate counts</button>{% endif %}
+  <noscript><p>Enable JavaScript for sorting and search{% if is_organizer %} and candidate counts{% endif %}. The full catalog remains listed below.</p></noscript>
   <div class="table-responsive">
     <table id="catalog-table" class="table table-striped">
       <thead><tr>
@@ -30,12 +30,12 @@
         <th scope="col">ID</th>
         <th scope="col" data-sort-column="sources" aria-sort="none"><button type="button" data-sort="sources" class="btn btn-link p-0">Sources</button></th>
         <th scope="col" data-sort-column="rehearsals" aria-sort="none"><button type="button" data-sort="rehearsals" class="btn btn-link p-0">Rehearsals</button></th>
-        <th scope="col">Unattached candidates</th>
+        {% if is_organizer %}<th scope="col">Unattached candidates</th>{% endif %}
       </tr></thead>
       <tbody>{% for song in catalog_data %}<tr>
-        <td><a href="{{ song.detail_url }}">{{ song.title }}</a></td><td>{{ song.id }}</td>
-        <td>{{ song.sources }}</td><td>{{ song.rehearsals }}</td><td>Not loaded</td>
-      </tr>{% empty %}<tr><td colspan="5">No songs yet.</td></tr>{% endfor %}</tbody>
+        <td><a href="{% if is_organizer %}{{ song.detail_url }}{% else %}{{ song.song_url }}{% endif %}">{{ song.title }}</a></td><td>{{ song.id }}</td>
+        <td>{{ song.sources }}</td><td>{{ song.rehearsals }}</td>{% if is_organizer %}<td>Not loaded</td>{% endif %}
+      </tr>{% empty %}<tr><td colspan="{% if is_organizer %}5{% else %}4{% endif %}">No songs yet.</td></tr>{% endfor %}</tbody>
     </table>
   </div>
   <nav aria-label="Catalog pages" class="d-flex gap-3 align-items-center mb-4">

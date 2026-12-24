@@ -3,7 +3,7 @@
 {% block content %}
 <h1 class="h2">Orphan sources</h1>
 <p>These sources have no song associations, including deferred and detached tracks.</p>
-<ul>{% for track in page %}<li><a href="{% url 'orphan_attach' track.id %}">{{ track.filename }}</a> &mdash; {{ track.folder.year }} / {{ track.folder.name }}{% if track.missing %} (missing){% endif %}</li>{% empty %}<li>No orphan sources.</li>{% endfor %}</ul>
+<ul>{% for track in page %}<li>{% if is_organizer %}<a href="{% url 'orphan_attach' track.id %}">{{ track.filename }}</a>{% else %}{{ track.filename }}{% endif %} &mdash; {{ track.folder.year }} / {{ track.folder.name }}{% if track.missing %} (missing){% endif %}</li>{% empty %}<li>No orphan sources.</li>{% endfor %}</ul>
 {% include "catalog/pagination.html" %}
 <a href="{% url 'song_list' %}">Back to songs</a>
 {% endblock %}

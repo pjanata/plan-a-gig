@@ -1,0 +1,3 @@
+<td>{{ link.track.filename }}{% if link.track.missing %} <strong>Missing from latest discovery</strong>{% endif %}</td>
+<td>{{ link.track.folder.year }} / {{ link.track.folder.name }} ({{ link.track.folder.inferred_date|default:"date unknown" }}{% if link.track.folder.date_issue %}; {{ link.track.folder.date_issue }}{% endif %})</td>
+<td>{{ link.track.track_order|default:"unknown" }}{% if link.track.order_issue %} ({{ link.track.order_issue }}){% endif %}{% if link.position %}; medley position {{ link.position }}{% endif %}</td>

@@ -556,11 +556,11 @@ class SongBulkSourceTests(TestCase):
         self.assertNotContains(response, "Synthetic private track.mp3")
         self.assertNotContains(response, "data-candidates-url")
         self.assertEqual(self.client.get(reverse("song_candidates")).status_code, 403)
-        self.assertEqual(self.client.get(reverse("song_list")).status_code, 403)
+        self.assertEqual(self.client.get(reverse("song_list")).status_code, 200)
         page = self.client.get(row["song_url"])
         self.assertContains(page, self.song.title)
         self.assertContains(page, "3 distinct provisional rehearsals")
-        self.assertNotContains(page, "Synthetic private track.mp3")
+        self.assertContains(page, "Synthetic private track.mp3")
         self.assertNotContains(page, "Rename song")
         self.assertNotContains(page, "Unattached candidates")
         self.assertEqual(self.client.post(row["song_url"], {"title": "Changed"}).status_code, 405)
@@ -570,6 +570,64 @@ class SongBulkSourceTests(TestCase):
         self.client.logout()
         self.assertEqual(self.client.get(reverse("song_frequency")).status_code, 302)
         self.assertEqual(self.client.get(row["song_url"]).status_code, 302)
+
+    def test_member_catalog_shows_published_sources_and_orphans_without_edit_access(self):
+        self.batch.groups.update(action=ImportGroup.Action.LINK, targets=[self.song.pk])
+        apply_batch(self.batch.pk, self.organizer)
+        folder = SourceFolder.objects.get(external_id="session")
+        orphan = TrackSource.objects.create(
+            provider="google_drive", external_id="orphan", folder=folder,
+            filename="Unassigned recording.mp3", mime_type="audio/mpeg",
+            title="Unassigned recording", normalized_title="unassigned recording",
+            missing=True,
+        )
+        draft = stage_discovery(self.job([
+            audio("private-draft", "Private draft recording.mp3"),
+        ], folder_id="draft-session").pk, self.organizer)
+        self.client.force_login(self.member)
+
+        home = self.client.get(reverse("catalog_home"))
+        for name in ("song_list", "orphan_list", "song_frequency"):
+            self.assertContains(home, f'href="{reverse(name)}"')
+        self.assertNotContains(home, reverse("discovery_index"))
+        for name in ("organizer_catalog", "organizer_song_list", "organizer_orphan_list"):
+            self.assertEqual(self.client.get(reverse(name)).status_code, 200)
+        listing = self.client.get(reverse("song_list"))
+        self.assertContains(listing, self.song.title)
+        self.assertContains(listing, reverse("song_page", args=[self.song.pk]))
+        self.assertNotContains(listing, "data-candidates-url")
+        self.assertNotContains(listing, "Unattached candidates")
+        self.assertNotIn("detail_url", listing.context["catalog_data"][0])
+
+        page = self.client.get(reverse("song_page", args=[self.song.pk]))
+        self.assertContains(page, "01 Friend of the Devil.mp3")
+        self.assertContains(page, "2023-01-02")
+        self.assertNotContains(page, "Private draft recording.mp3")
+        self.assertNotContains(page, "Rename song")
+        self.assertNotContains(page, "Attach selected candidates")
+        orphans = self.client.get(reverse("orphan_list"))
+        self.assertContains(orphans, "Unassigned recording.mp3")
+        self.assertContains(orphans, "(missing)")
+        self.assertNotContains(orphans, "Private draft recording.mp3")
+        self.assertNotContains(orphans, reverse("orphan_attach", args=[orphan.pk]))
+
+        for name in ("catalog_home", "song_list", "orphan_list"):
+            self.assertEqual(self.client.post(reverse(name)).status_code, 405)
+        self.assertEqual(self.client.post(reverse("song_page", args=[self.song.pk])).status_code, 405)
+        for url in (
+            self.url, reverse("song_candidates"), reverse("orphan_attach", args=[orphan.pk]),
+            reverse("song_detach", args=[self.song.pk, self.song.sources.first().pk]),
+            reverse("import_detail", args=[draft.pk]),
+        ):
+            self.assertEqual(self.client.get(url).status_code, 403)
+            self.assertEqual(self.client.post(url, {"title": "Changed"}).status_code, 403)
+        self.song.refresh_from_db()
+        self.assertEqual(self.song.title, "Friend of the Devil")
+        self.assertFalse(orphan.song_tracks.exists())
+        self.client.logout()
+        for name in ("catalog_home", "song_list", "orphan_list"):
+            url = reverse(name)
+            self.assertRedirects(self.client.get(url), f'{reverse("login")}?next={url}')
 
     @patch("catalog.views.unattached_candidate_counts")
     def test_candidate_endpoint_returns_explicit_database_error(self, match_counts):

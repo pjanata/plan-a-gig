@@ -35,3 +35,50 @@ test("frequency search filters all ranks and retains zero-rehearsal songs", () =
   assert.deepEqual(frequencyRows(rows, "a").map(row => row.id), [2, 1, 3]);
   assert.deepEqual(frequencyRows(rows, "unmatched"), []);
 });
+
+test("read-only catalog renders links and search without requesting candidate data", async () => {
+  const node = () => ({
+    children: [], listeners: {}, dataset: {}, value: "",
+    append(...children) { this.children.push(...children); },
+    replaceChildren(...children) { this.children = children; },
+    addEventListener(name, callback) { this.listeners[name] = callback; },
+    setAttribute() {},
+  });
+  const ids = [
+    "catalog", "catalog-table", "song-search", "catalog-summary", "catalog-page",
+    "catalog-previous", "catalog-next", "catalog-search", "clear-search", "catalog-data",
+  ];
+  const nodes = Object.fromEntries(ids.map(id => [id, node()]));
+  const body = node();
+  nodes["catalog-table"].querySelector = () => body;
+  nodes["catalog-table"].querySelectorAll = () => [];
+  nodes["catalog-data"].textContent = JSON.stringify([
+    {...rows[0], song_url: "/songs/1/"},
+  ]);
+  const previous = {document: globalThis.document, window: globalThis.window, fetch: globalThis.fetch};
+  let fetchCalls = 0;
+  globalThis.document = {
+    getElementById: id => nodes[id] ?? null,
+    createElement: () => node(),
+  };
+  globalThis.window = {
+    location: {search: "", href: "http://example.test/songs/"},
+    history: {replaceState() {}},
+  };
+  globalThis.fetch = () => { fetchCalls++; throw new Error("Unexpected candidate request"); };
+  try {
+    await import("../static/catalog/catalog.mjs?readonly-test");
+    assert.equal(body.children[0].children.length, 4);
+    assert.equal(body.children[0].children[0].children[0].href, "/songs/1/");
+    assert.equal(fetchCalls, 0);
+    nodes["song-search"].value = "missing";
+    nodes["song-search"].listeners.input();
+    assert.equal(body.children[0].children[0].textContent, "No matching songs.");
+    assert.equal(body.children[0].children[0].colSpan, 4);
+  } finally {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete globalThis[key];
+      else globalThis[key] = value;
+    }
+  }
+});

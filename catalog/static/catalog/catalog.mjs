@@ -147,6 +147,7 @@ function initializeCatalog(rows) {
     return;
   }
   const table = document.getElementById("catalog-table");
+  const showCandidates = Boolean(section.dataset.candidatesUrl);
   table.catalogData = rows;
   const body = table.querySelector("tbody");
   const input = document.getElementById("song-search");
@@ -167,7 +168,7 @@ function initializeCatalog(rows) {
       const tr = document.createElement("tr");
       const title = document.createElement("td");
       const link = document.createElement("a");
-      link.href = row.detail_url;
+      link.href = showCandidates ? row.detail_url : row.song_url;
       link.textContent = row.title;
       title.append(link);
       tr.append(title);
@@ -176,23 +177,25 @@ function initializeCatalog(rows) {
         cell.textContent = value;
         tr.append(cell);
       }
-      const cell = document.createElement("td");
-      if (counts && counts[row.id]) {
-        const link = document.createElement("a");
-        link.href = row.candidates_url;
-        link.className = "badge text-bg-warning";
-        link.textContent = `${counts[row.id]} unattached candidate${counts[row.id] === 1 ? "" : "s"}`;
-        cell.append(link);
-      } else {
-        cell.textContent = counts ? "0" : "Not loaded";
+      if (showCandidates) {
+        const cell = document.createElement("td");
+        if (counts && counts[row.id]) {
+          const link = document.createElement("a");
+          link.href = row.candidates_url;
+          link.className = "badge text-bg-warning";
+          link.textContent = `${counts[row.id]} unattached candidate${counts[row.id] === 1 ? "" : "s"}`;
+          cell.append(link);
+        } else {
+          cell.textContent = counts ? "0" : "Not loaded";
+        }
+        tr.append(cell);
       }
-      tr.append(cell);
       body.append(tr);
     }
     if (!result.rows.length) {
       const tr = document.createElement("tr");
       const td = document.createElement("td");
-      td.colSpan = 5;
+      td.colSpan = showCandidates ? 5 : 4;
       td.textContent = input.value.trim() ? "No matching songs." : "No songs yet.";
       tr.append(td);
       body.append(tr);
@@ -254,9 +257,11 @@ function initializeCatalog(rows) {
       loading = false;
     }
   };
-  document.getElementById("retry-candidates").addEventListener("click", loadCandidates);
   render(false);
-  loadCandidates();
+  if (showCandidates) {
+    document.getElementById("retry-candidates").addEventListener("click", loadCandidates);
+    loadCandidates();
+  }
 }
 
 if (typeof document !== "undefined") {

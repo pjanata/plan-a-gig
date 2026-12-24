@@ -9,10 +9,19 @@
 </head>
 <body class="bg-body-tertiary">
   <header class="bg-dark">
-    <nav class="container py-3 d-flex align-items-center justify-content-between" aria-label="Main navigation">
+    <nav class="container py-3 d-flex flex-wrap gap-3 align-items-center" aria-label="Main navigation">
       <a href="{% url 'home' %}" class="navbar-brand text-white fw-semibold">Plan a Gig</a>
       {% if user.is_authenticated %}
-        <form method="post" action="{% url 'logout' %}">
+        <div class="d-flex flex-wrap gap-3 align-items-center">
+          {% if is_organizer %}
+            <a class="text-white" href="{% url 'member_list' %}">Members</a>
+            <a class="text-white" href="{% url 'gig_list' %}">Gigs</a>
+          {% else %}
+            <a class="text-white" href="{% url 'home' %}">Gigs</a>
+          {% endif %}
+          <a class="text-white" href="{% url 'catalog_home' %}">Catalog</a>
+        </div>
+        <form method="post" action="{% url 'logout' %}" class="ms-auto">
           {% csrf_token %}
           <button type="submit" class="btn btn-outline-light btn-sm">Log out</button>
         </form>

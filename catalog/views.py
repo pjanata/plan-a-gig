@@ -244,11 +244,13 @@ def commit(request, batch_id):
     return redirect("import_detail", batch_id=batch_id)
 
 
-@organizer_required
+@login_required
 @never_cache
 @require_http_methods(["GET"])
 def song_list(request):
-    return render(request, "catalog/song_list.html", {"catalog_data": catalog_data(organizer=True)})
+    return render(request, "catalog/song_list.html", {
+        "catalog_data": catalog_data(organizer=is_organizer(request.user)),
+    })
 
 
 @organizer_required
@@ -279,7 +281,14 @@ def song_page(request, song_id):
     rehearsal_count = song.sources.values("folder__rehearsal_id").distinct().count()
     return render(request, "catalog/song_page.html", {
         "song": song, "rehearsal_count": rehearsal_count,
+        "links": associated_sources(song),
     })
+
+
+def associated_sources(song):
+    return song.song_tracks.select_related("track__folder").order_by(
+        "-track__folder__inferred_date", "track__track_order", "track__filename"
+    )
 
 
 @organizer_required
@@ -313,7 +322,7 @@ def song_detail(request, song_id):
         if candidates_only:
             response["Location"] += "?candidates=1"
         return response
-    links = song.song_tracks.select_related("track__folder").order_by("-track__folder__inferred_date", "track__track_order", "track__filename")
+    links = associated_sources(song)
     rehearsal_count = song.sources.values("folder__rehearsal_id").distinct().count()
     return render(request, "catalog/song_detail.html", {
         "song": song, "links": [] if candidates_only else links, "form": form,
@@ -334,7 +343,7 @@ def detach(request, song_id, track_id):
     return redirect("song_detail", song_id=song_id)
 
 
-@organizer_required
+@login_required
 @never_cache
 @require_http_methods(["GET"])
 def orphan_list(request):

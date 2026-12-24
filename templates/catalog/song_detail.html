@@ -18,9 +18,7 @@
 {% for link in links %}
 <tr>
 <td><input class="form-check-input" type="checkbox" name="sources" value="source:{{ link.track.id }}" aria-label="Select associated source {{ link.track.filename }}"></td>
-<td>{{ link.track.filename }}{% if link.track.missing %} <strong>Missing from latest discovery</strong>{% endif %}</td>
-<td>{{ link.track.folder.year }} / {{ link.track.folder.name }} ({{ link.track.folder.inferred_date|default:"date unknown" }}{% if link.track.folder.date_issue %}; {{ link.track.folder.date_issue }}{% endif %})</td>
-<td>{{ link.track.track_order|default:"unknown" }}{% if link.track.order_issue %} ({{ link.track.order_issue }}){% endif %}{% if link.position %}; medley position {{ link.position }}{% endif %}</td>
+{% include "catalog/source_cells.html" %}
 <td>Associated</td>
 </tr>
 {% empty %}<tr><td colspan="5">No associated sources.</td></tr>{% endfor %}

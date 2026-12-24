@@ -8,6 +8,12 @@ def is_organizer(user):
     return user.is_superuser or user.groups.filter(name="Organizers").exists()
 
 
+def navigation_context(request):
+    return {
+        "is_organizer": request.user.is_authenticated and is_organizer(request.user),
+    }
+
+
 def organizer_required(view):
     @login_required
     @wraps(view)

@@ -3,5 +3,13 @@
 {% block content %}
 <h1 class="h2">{{ song.title }}</h1>
 <p>{{ rehearsal_count }} distinct provisional rehearsals. Possible duplicate folders have not been merged, so this count is not definitive.</p>
-<a href="{% url 'song_frequency' %}">Back to song rehearsal frequency</a>
+<h2 class="h4">Associated sources</h2>
+<div class="table-responsive">
+  <table class="table table-striped">
+    <thead><tr><th scope="col">Source</th><th scope="col">Rehearsal</th><th scope="col">Order</th></tr></thead>
+    <tbody>{% for link in links %}<tr>{% include "catalog/source_cells.html" %}</tr>
+    {% empty %}<tr><td colspan="3">No associated sources.</td></tr>{% endfor %}</tbody>
+  </table>
+</div>
+<p><a href="{% url 'song_list' %}">Back to song catalog</a> &middot; <a href="{% url 'song_frequency' %}">Song rehearsal frequency</a></p>
 {% endblock %}

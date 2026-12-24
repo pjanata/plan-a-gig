@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+
+{% block title %}Deactivate member | Plan a Gig{% endblock %}
+{% block content %}
+  <h1 class="h2 mb-3">Deactivate {{ member.username }}?</h1>
+  <p>This blocks sign-in and access from existing sessions while the account is inactive.
+    Gig eligibility, votes, and ballot locks will not change. An inactive eligible member
+    cannot vote, so voting may remain incomplete. Change eligibility separately on the gig page if needed.</p>
+  <form method="post">
+    {% csrf_token %}
+    <button type="submit" class="btn btn-danger">Confirm deactivation</button>
+    <a href="{% url 'member_detail' member.pk %}" class="btn btn-outline-secondary">Cancel</a>
+  </form>
+{% endblock %}
