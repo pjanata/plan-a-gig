@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load tz %}
 
 {% block content %}
   <h1 class="h2 mb-3">Welcome, {{ user.get_username }}</h1>
@@ -7,9 +8,16 @@
     <ul class="list-group mb-4">
       {% for gig in gigs %}
         <li class="list-group-item">
-          <a href="{% url 'gig_ballot' gig.pk %}">{{ gig.name }}</a>
+          {% if gig.voting_cutoff and gig.voting_cutoff <= now %}
+            <a href="{% url 'gig_results' gig.pk %}">{{ gig.name }}: voting results</a>
+          {% else %}
+            <a href="{% url 'gig_ballot' gig.pk %}">{{ gig.name }}</a>
+          {% endif %}
           {% if gig.date %} &middot; {{ gig.date }}{% endif %}
           {% if gig.venue %} &middot; {{ gig.venue }}{% endif %}
+          {% if gig.voting_cutoff and gig.voting_cutoff > now %}
+            &middot; Vote by: {{ gig.voting_cutoff|timezone:gig.voting_timezone|date:"N j, Y, P T" }} ({{ gig.voting_timezone }})
+          {% endif %}
         </li>
       {% endfor %}
     </ul>

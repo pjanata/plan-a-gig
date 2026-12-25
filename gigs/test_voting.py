@@ -127,7 +127,8 @@ class VotingTests(TestCase):
             self.vote(self.songs[0], 2)
         with patch("gigs.voting_views.timezone.now", return_value=cutoff):
             response = self.vote(self.songs[0], 4)
-            self.assertContains(response, "Your vote was not saved")
+            self.assertRedirects(response, reverse("gig_results", args=[self.gig.pk]), fetch_redirect_response=False)
+            self.assertContains(self.client.get(reverse("gig_results", args=[self.gig.pk])), "Your vote was not saved")
             self.assertEqual(Vote.objects.get().rating, 2)
             self.assertEqual(self.review(1).status_code, 302)
         self.gig.voting_cutoff = cutoff + timedelta(days=1)
@@ -135,6 +136,191 @@ class VotingTests(TestCase):
         with patch("gigs.voting_views.timezone.now", return_value=cutoff):
             self.vote(self.songs[0], 4)
         self.assertEqual(Vote.objects.get().rating, 4)
+
+    def test_results_access_cutoff_home_and_extension(self):
+        results_url = reverse("gig_results", args=[self.gig.pk])
+        cutoff = timezone.now()
+        self.gig.voting_cutoff = cutoff
+        self.gig.save()
+        with patch("django.utils.timezone.now", return_value=cutoff - timedelta(microseconds=1)):
+            self.assertContains(self.client.get(self.url), "Your progress")
+            self.assertEqual(self.client.get(results_url).status_code, 404)
+            self.assertContains(self.client.get(reverse("home")), f'href="{self.url}"')
+            self.assertContains(self.client.get(reverse("home")), "Vote by:")
+        with patch("django.utils.timezone.now", return_value=cutoff):
+            self.assertRedirects(self.client.get(self.url), results_url)
+            self.assertContains(self.client.get(reverse("home")), f'href="{results_url}"')
+            self.assertNotContains(self.client.get(reverse("home")), "Vote by:")
+            self.assertContains(self.client.get(results_url), "No votes", count=3)
+            self.assertEqual(self.vote_async(self.songs[0], 2).status_code, 409)
+            self.client.force_login(self.other)
+            self.assertEqual(self.client.get(results_url).status_code, 404)
+            self.client.force_login(self.organizer)
+            self.assertEqual(self.client.get(results_url).status_code, 404)
+            self.client.logout()
+            self.assertRedirects(self.client.get(results_url), f"{reverse('login')}?next={results_url}")
+        self.client.force_login(self.member)
+        self.gig.voting_cutoff = None
+        self.gig.save()
+        self.assertEqual(self.client.get(results_url).status_code, 404)
+        self.gig.voting_cutoff = timezone.now() + timedelta(days=1)
+        self.gig.save()
+        self.assertContains(self.client.get(self.url), "Your progress")
+        self.assertEqual(self.client.get(results_url).status_code, 404)
+
+    def test_home_shows_open_deadlines_in_each_gigs_voting_timezone(self):
+        cutoff = datetime(2032, 7, 1, 1, 30, tzinfo=datetime_timezone.utc)
+        now = cutoff - timedelta(days=1)
+        self.gig.voting_cutoff = cutoff
+        self.gig.voting_timezone = "America/Los_Angeles"
+        self.gig.save()
+        hawaii = Gig.objects.create(name="Hawaii", voting_cutoff=cutoff, voting_timezone="Pacific/Honolulu")
+        closed = Gig.objects.create(name="Closed", voting_cutoff=now)
+        unset = Gig.objects.create(name="Not scheduled")
+        for gig in (hawaii, closed, unset):
+            gig.eligible_members.add(self.member)
+
+        with patch("members.views.timezone") as home_timezone:
+            home_timezone.now.return_value = now
+            response = self.client.get(reverse("home"))
+        self.assertContains(response, "Vote by:", count=2)
+        self.assertContains(response, "June 30, 2032, 6:30 p.m. PDT")
+        self.assertContains(response, "(America/Los_Angeles)")
+        self.assertContains(response, "June 30, 2032, 3:30 p.m. HST")
+        self.assertContains(response, "(Pacific/Honolulu)")
+        self.assertContains(response, f'href="{reverse("gig_results", args=[closed.pk])}"')
+        self.assertContains(response, f'href="{reverse("gig_ballot", args=[unset.pk])}"')
+
+    def test_results_rank_current_votes_and_include_unvoted_candidates(self):
+        self.gig.eligible_members.add(self.other)
+        removed = get_user_model().objects.create_user(username="removed")
+        former_song = Song.objects.create(title="Removed candidate")
+        Vote.objects.bulk_create([
+            Vote(gig=self.gig, member=self.member, song=self.songs[0], rating=0),
+            Vote(gig=self.gig, member=self.other, song=self.songs[0], rating=4),
+            Vote(gig=self.gig, member=self.member, song=self.songs[1], rating=3),
+            Vote(gig=self.gig, member=removed, song=self.songs[1], rating=0),
+            Vote(gig=self.gig, member=self.member, song=former_song, rating=4),
+        ])
+        self.gig.voting_cutoff = timezone.now() - timedelta(seconds=1)
+        self.gig.save()
+        url = reverse("gig_results", args=[self.gig.pk])
+        response = self.client.get(url)
+        rows = response.context["songs"]
+        self.assertEqual([row["title"] for row in rows], ["Beta", "Alpha", "Gamma"])
+        self.assertEqual([(row["average"], row["count"], row["has_zero"]) for row in rows], [
+            (3.0, 1, False), (2.0, 2, True), (None, 0, False),
+        ])
+        self.assertContains(response, "No votes")
+        self.assertNotContains(response, "Removed candidate")
+        self.gig.eligible_members.add(removed)
+        self.gig.candidate_songs.add(former_song)
+        rows = self.client.get(url).context["songs"]
+        self.assertEqual([row["title"] for row in rows], ["Removed candidate", "Alpha", "Beta", "Gamma"])
+        beta = next(row for row in rows if row["title"] == "Beta")
+        self.assertEqual((beta["average"], beta["count"], beta["has_zero"]), (1.5, 2, True))
+        self.gig.eligible_members.remove(removed)
+        self.assertEqual(self.client.get(url).context["songs"][1]["average"], 3.0)
+
+    def test_results_load_every_candidate_for_search_in_rank_order(self):
+        songs = [Song(title=f'Search "{index:03d}"') for index in range(105)]
+        Song.objects.bulk_create(songs)
+        self.gig.candidate_songs.add(*songs)
+        Vote.objects.create(gig=self.gig, member=self.member, song=songs[-1], rating=4)
+        self.gig.voting_cutoff = timezone.now() - timedelta(seconds=1)
+        self.gig.save()
+        response = self.client.get(reverse("gig_results", args=[self.gig.pk]), {"q": "104"})
+        self.assertEqual(len(response.context["songs"]), 108)
+        self.assertEqual(response.context["songs"][0]["id"], songs[-1].pk)
+        self.assertContains(response, 'class="results-song"', count=108)
+        self.assertContains(response, 'data-title="Search &quot;104&quot;"')
+        self.assertContains(response, 'id="results-query"')
+        self.assertContains(response, "No matching songs.")
+
+    def test_results_tie_breaks_by_population_deviation_then_title(self):
+        third = get_user_model().objects.create_user(username="third")
+        removed = get_user_model().objects.create_user(username="removed")
+        self.gig.eligible_members.add(self.other, third)
+        delta = Song.objects.create(title="delta")
+        epsilon = Song.objects.create(title="Epsilon")
+        unvoted = Song.objects.create(title="Unvoted")
+        self.gig.candidate_songs.add(delta, epsilon, unvoted)
+        rehearsal = Rehearsal.objects.create()
+        folder = SourceFolder.objects.create(
+            provider="drive", external_id="result-folder", root_id="root",
+            name="Folder", year="2027", rehearsal=rehearsal,
+        )
+        track = TrackSource.objects.create(
+            provider="drive", external_id="result-track", folder=folder,
+            filename="track.mp3", mime_type="audio/mpeg", title="Gamma", normalized_title="gamma",
+        )
+        SongTrack.objects.create(song=self.songs[2], track=track, origin="manual")
+        Vote.objects.bulk_create([
+            Vote(gig=self.gig, member=self.member, song=self.songs[0], rating=1),
+            Vote(gig=self.gig, member=self.other, song=self.songs[0], rating=3),
+            Vote(gig=self.gig, member=self.member, song=self.songs[1], rating=2),
+            Vote(gig=self.gig, member=self.member, song=self.songs[2], rating=0),
+            Vote(gig=self.gig, member=self.other, song=self.songs[2], rating=4),
+            Vote(gig=self.gig, member=self.member, song=delta, rating=2),
+            Vote(gig=self.gig, member=self.other, song=delta, rating=2),
+            Vote(gig=self.gig, member=removed, song=delta, rating=0),
+            Vote(gig=self.gig, member=self.member, song=epsilon, rating=0),
+            Vote(gig=self.gig, member=self.other, song=epsilon, rating=3),
+            Vote(gig=self.gig, member=third, song=epsilon, rating=3),
+        ])
+        self.gig.voting_cutoff = timezone.now() - timedelta(seconds=1)
+        self.gig.save()
+        url = reverse("gig_results", args=[self.gig.pk])
+        response = self.client.get(url)
+        rows = response.context["songs"]
+        self.assertEqual([row["title"] for row in rows], [
+            "Beta", "delta", "Alpha", "Epsilon", "Gamma", "Unvoted",
+        ])
+        self.assertEqual([row["standard_deviation"] for row in rows[:3]], [0, 0, 1])
+        self.assertAlmostEqual(rows[3]["standard_deviation"], 2 ** 0.5)
+        self.assertEqual(rows[4]["standard_deviation"], 2)
+        self.assertIsNone(rows[5]["standard_deviation"])
+        self.assertContains(response, "Std. dev.")
+        self.assertContains(response, "1.41")
+        self.assertNotContains(response, "Rehearsals")
+        self.assertEqual([row["id"] for row in rows], [row["id"] for row in self.client.get(url).context["songs"]])
+
+    def test_results_sort_using_unrounded_standard_deviation(self):
+        extra_members = [get_user_model()(username=f"voter-{i}") for i in range(10)]
+        get_user_model().objects.bulk_create(extra_members)
+        voters = [self.member, *extra_members]
+        self.gig.eligible_members.add(*extra_members)
+        lower_deviation = Song.objects.create(title="Zulu")
+        self.gig.candidate_songs.set([self.songs[0], lower_deviation])
+        Vote.objects.bulk_create([
+            Vote(gig=self.gig, member=member, song=song, rating=rating)
+            for song, ratings in (
+                (self.songs[0], (0, 0, 1, 2, 3, 4, 4)),
+                (lower_deviation, (0, 0, 0, 0, 2, 3, 3, 3, 3, 4, 4)),
+            )
+            for member, rating in zip(voters, ratings)
+        ])
+        self.gig.voting_cutoff = timezone.now() - timedelta(seconds=1)
+        self.gig.save()
+        response = self.client.get(reverse("gig_results", args=[self.gig.pk]))
+        rows = response.context["songs"]
+        self.assertEqual([row["title"] for row in rows], ["Zulu", "Alpha"])
+        self.assertLess(rows[0]["standard_deviation"], rows[1]["standard_deviation"])
+        self.assertContains(response, "1.60", count=2)
+
+    def test_zero_average_is_ranked_above_unvoted_and_empty_results_are_clear(self):
+        Vote.objects.create(gig=self.gig, member=self.member, song=self.songs[2], rating=0)
+        self.gig.voting_cutoff = timezone.now() - timedelta(seconds=1)
+        self.gig.save()
+        url = reverse("gig_results", args=[self.gig.pk])
+        response = self.client.get(url)
+        self.assertEqual(response.context["songs"][0]["title"], "Gamma")
+        self.assertEqual(response.context["songs"][0]["average"], 0)
+        self.assertTrue(response.context["songs"][0]["has_zero"])
+        self.assertContains(response, "0.00")
+        self.assertContains(response, "No votes", count=2)
+        self.gig.candidate_songs.clear()
+        self.assertContains(self.client.get(url), "No candidate songs.")
 
     def test_no_cutoff_or_invalid_votes_are_not_saved(self):
         self.gig.voting_cutoff = None

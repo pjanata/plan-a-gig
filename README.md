@@ -2,8 +2,8 @@
 
 A Django site for planning gigs. The current foundation provides private
 member login, an organizer role, Google Drive discovery, an organizer-reviewed
-song catalog import, gig setup, and member voting. Ranked results are not yet
-implemented. See the [development plan](docs/development-plan.md).
+song catalog import, gig setup, member voting, and ranked results.
+See the [development plan](docs/development-plan.md).
 
 The member-facing pages use Bootstrap CSS from jsDelivr. Browsers need access
 to the CDN to load the styling; the application remains usable without it.
@@ -74,8 +74,8 @@ a retry option on failure. This uses local JavaScript and SVG, with no new
 browser-package or CDN dependency.
 
 All logged-in members can open **Catalog** from the top navigation. They can
-browse and search the song list, view associated source details, and browse
-orphan sources. Members have read-only access; organizers can also edit
+browse and search the song list, view associated source details, and search
+orphan source filenames. Members have read-only access; organizers can also edit
 songs and source associations. Discovery jobs and draft imports remain
 private to their owner.
 
@@ -129,13 +129,14 @@ daylight saving time; ambiguous or nonexistent local times must be changed.
 Changing the timezone reinterprets the displayed cutoff time. Eligible
 members can open their ballot from the home page, select ratings that save
 immediately, search candidates, and review and confirm a rating for all
-remaining unvoted songs. Saved cards hide automatically; uncheck **Hide saved
-votes** to review or change them. Individual voting requires JavaScript.
+remaining unvoted songs. Saved cards remain visible unless **Hide saved votes**
+is checked. Individual voting requires JavaScript.
 After rating every candidate, members can confirm **Lock ballot**. An
 organizer can unlock it from voting progress; the cutoff still applies.
 Voting closes at the cutoff; extending it into the future reopens voting for
-unlocked ballots. Organizers can view each eligible member's progress without
-seeing individual ratings. Ranked results are not yet available. See the
+unlocked ballots and hides results again. At the cutoff, eligible members can
+view ranked results even if voting is incomplete. Organizers can view each
+eligible member's progress without seeing individual ratings. See the
 [voting workflow](docs/voting.md).
 
 ## Configuration and deployment

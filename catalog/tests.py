@@ -629,6 +629,39 @@ class SongBulkSourceTests(TestCase):
             url = reverse(name)
             self.assertRedirects(self.client.get(url), f'{reverse("login")}?next={url}')
 
+    def test_orphan_search_loads_all_sources_and_preserves_role_access(self):
+        apply_batch(self.batch.pk, self.organizer)
+        folder = SourceFolder.objects.get(external_id="session")
+        tracks = [
+            TrackSource(
+                provider="google_drive", external_id=f"search-{index}", folder=folder,
+                filename=f"Orphan {index:03d} & <test>.mp3", mime_type="audio/mpeg",
+                title="Orphan", normalized_title="orphan", missing=index == 100,
+            )
+            for index in range(101)
+        ]
+        TrackSource.objects.bulk_create(tracks)
+        associated = TrackSource.objects.create(
+            provider="google_drive", external_id="search-attached", folder=folder,
+            filename="Attached recording.mp3", mime_type="audio/mpeg",
+            title="Attached recording", normalized_title="attached recording",
+        )
+        SongTrack.objects.create(song=self.song, track=associated, origin="manual")
+        for route in ("orphan_list", "organizer_orphan_list"):
+            response = self.client.get(reverse(route), {"q": "orphan 100", "page": 2})
+            rows = response.context["orphans"]
+            self.assertEqual(len(rows), 101)
+            self.assertTrue(any(row["title"] == "Orphan 100 & <test>.mp3" and row["missing"] for row in rows))
+            self.assertTrue(all("attach_url" in row for row in rows))
+            self.assertNotContains(response, "Attached recording.mp3")
+            self.assertContains(response, 'id="orphan-data"')
+            self.assertContains(response, 'id="orphan-query"')
+        self.client.force_login(self.member)
+        response = self.client.get(reverse("orphan_list"))
+        self.assertEqual(len(response.context["orphans"]), 101)
+        self.assertTrue(all("attach_url" not in row for row in response.context["orphans"]))
+        self.assertNotContains(response, reverse("orphan_attach", args=[tracks[0].pk]))
+
     @patch("catalog.views.unattached_candidate_counts")
     def test_candidate_endpoint_returns_explicit_database_error(self, match_counts):
         from django.db import OperationalError

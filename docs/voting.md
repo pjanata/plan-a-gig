@@ -1,7 +1,7 @@
 # Gig voting: proposed workflow
 
-The member ballot and organizer progress screen are implemented. Ranked
-results are not yet implemented. This builds on the
+The member ballot, organizer progress screen, and ranked results are
+implemented. This builds on the
 [development plan](development-plan.md): organizers choose each gig's eligible
 members; the full catalog is the starting candidate list; members rate
 candidates from 0 to 4.
@@ -98,25 +98,26 @@ votes or mistake an item for a different song.
   completion and results. Retain the votes: if a member or candidate is
   re-added to the same gig, their previous votes count again where both the
   member and candidate are currently eligible. Any missing votes remain
-  unvoted. Recalculate progress and results access after each change.
+  unvoted. Recalculate progress and results after each change.
   Additions and removals are expected to be uncommon.
 - At or after the cutoff, reject new and changed votes on the server. An
-  extension reopens voting until the new cutoff. When results are implemented,
-  they must remain hidden until the cutoff has passed and all current
-  eligible members have rated all current candidates. Recheck these
-  conditions on every results request. Ballot locks are not a condition for
-  results access.
+  extension reopens voting until the new cutoff and hides results again.
+  Results are visible to eligible members at the cutoff even if ballots are
+  incomplete. Recheck eligibility and the cutoff on every results request.
+  Ballot locks are not a condition for results access.
 - Store one numeric vote per gig, member, and candidate; no record means
   unvoted, not 0 or 2. Applying bulk votes should be atomic and preserve
   existing votes, including when another request changes them concurrently.
   Enforce gig eligibility, candidate membership, and deadline on the server
   for individual and bulk votes.
 - Rank each candidate by the average of its current eligible members' votes,
-  highest first. Break equal averages by decreasing distinct-rehearsal count,
-  then order remaining ties randomly. Keep the random order stable across
-  repeated views of the same gig, so results do not reshuffle on refresh.
+  highest first. Break equal averages by increasing population standard
+  deviation, then alphabetically by title. Show the population standard
+  deviation alongside the average; a single vote has a deviation of zero.
+  Results can be searched by song title without changing their overall rank.
   Mark a song if any current eligible member rated it 0. Do not expose results
-  early through search, progress, or other endpoints.
+  early through search, progress, or other endpoints. Songs with no votes are
+  unranked, not treated as having a zero average.
 
 ## Decisions before implementation
 
@@ -134,6 +135,6 @@ across saves and visits. Cover an all-catalog gig, explicit addition of new
 catalog songs, additions, removals and re-additions after votes are saved,
 organizer voting status visibility, stale confirmations and concurrent
 updates, unauthorized users, cutoff boundaries and extensions, average scores,
-and results visibility. Include multiple recordings in one rehearsal,
-unresolved duplicate rehearsals, and stable random ordering of remaining ties
-when testing frequency ordering and tie-breaking.
+population standard deviations, and results visibility and tie-breaking.
+Include multiple recordings in one rehearsal and unresolved duplicate
+rehearsals when testing ballot frequency ordering.

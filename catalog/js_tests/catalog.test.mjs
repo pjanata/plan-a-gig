@@ -44,6 +44,7 @@ test("read-only catalog renders links and search without requesting candidate da
     addEventListener(name, callback) { this.listeners[name] = callback; },
     setAttribute() {},
   });
+
   const ids = [
     "catalog", "catalog-table", "song-search", "catalog-summary", "catalog-page",
     "catalog-previous", "catalog-next", "catalog-search", "clear-search", "catalog-data",
@@ -75,6 +76,65 @@ test("read-only catalog renders links and search without requesting candidate da
     nodes["song-search"].listeners.input();
     assert.equal(body.children[0].children[0].textContent, "No matching songs.");
     assert.equal(body.children[0].children[0].colSpan, 4);
+  } finally {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete globalThis[key];
+      else globalThis[key] = value;
+    }
+  }
+});
+
+test("orphan search covers every page and preserves safe attach links and missing indicators", async () => {
+  const node = () => ({
+    children: [], listeners: {}, value: "", textContent: "", disabled: false,
+    append(...children) { this.children.push(...children); },
+    replaceChildren(...children) { this.children = children; },
+    addEventListener(name, callback) { this.listeners[name] = callback; },
+    focus() { this.focused = true; },
+  });
+  const ids = [
+    "orphan-data", "orphan-query", "orphan-list", "orphan-summary", "orphan-page",
+    "orphan-previous", "orphan-next", "orphan-search", "orphan-clear",
+  ];
+  const nodes = Object.fromEntries(ids.map(id => [id, node()]));
+  nodes["orphan-data"].textContent = JSON.stringify(Array.from({length: 205}, (_, id) => ({
+    id, title: id === 204 ? "Late <match>.mp3" : `Track ${id}`, year: "2023",
+    folder: "Session & rehearsal", missing: id === 204, attach_url: `/orphans/${id}/`,
+  })));
+  const previous = {document: globalThis.document, window: globalThis.window};
+  let url;
+  globalThis.document = {
+    getElementById: id => nodes[id] ?? null,
+    createElement: () => node(),
+    createTextNode: text => ({textContent: text}),
+  };
+  globalThis.window = {
+    location: {search: "", href: "http://example.test/orphans/"},
+    history: {replaceState(_state, _title, value) { url = value; }},
+  };
+  try {
+    await import("../static/catalog/orphans.mjs?test");
+    assert.equal(nodes["orphan-list"].children.length, 100);
+    assert.equal(nodes["orphan-page"].textContent, "Page 1 of 3");
+    nodes["orphan-next"].listeners.click();
+    assert.equal(nodes["orphan-page"].textContent, "Page 2 of 3");
+    nodes["orphan-query"].value = "  <MATCH>  ";
+    nodes["orphan-query"].listeners.input();
+    assert.equal(nodes["orphan-list"].children.length, 1);
+    const item = nodes["orphan-list"].children[0];
+    assert.equal(item.children[0].href, "/orphans/204/");
+    assert.equal(item.children[0].textContent, "Late <match>.mp3");
+    assert.equal(item.children[1].textContent, " — 2023 / Session & rehearsal (missing)");
+    assert.equal(nodes["orphan-summary"].textContent, "1 source.");
+    assert.equal(nodes["orphan-page"].textContent, "Page 1 of 1");
+    assert.equal(url.searchParams.get("q"), "  <MATCH>  ");
+    nodes["orphan-query"].value = "absent";
+    nodes["orphan-query"].listeners.input();
+    assert.equal(nodes["orphan-list"].children[0].textContent, "No matching orphan sources.");
+    nodes["orphan-clear"].listeners.click();
+    assert.equal(nodes["orphan-list"].children.length, 100);
+    assert.equal(nodes["orphan-summary"].textContent, "205 sources.");
+    assert.equal(nodes["orphan-query"].focused, true);
   } finally {
     for (const [key, value] of Object.entries(previous)) {
       if (value === undefined) delete globalThis[key];

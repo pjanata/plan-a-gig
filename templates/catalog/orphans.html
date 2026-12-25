@@ -1,9 +1,26 @@
 {% extends "base.html" %}
+{% load static %}
 {% block title %}Orphan sources | Plan a Gig{% endblock %}
+{% block head %}<script type="module" src="{% static 'catalog/orphans.mjs' %}"></script>{% endblock %}
 {% block content %}
 <h1 class="h2">Orphan sources</h1>
 <p>These sources have no song associations, including deferred and detached tracks.</p>
-<ul>{% for track in page %}<li>{% if is_organizer %}<a href="{% url 'orphan_attach' track.id %}">{{ track.filename }}</a>{% else %}{{ track.filename }}{% endif %} &mdash; {{ track.folder.year }} / {{ track.folder.name }}{% if track.missing %} (missing){% endif %}</li>{% empty %}<li>No orphan sources.</li>{% endfor %}</ul>
-{% include "catalog/pagination.html" %}
+{{ orphans|json_script:"orphan-data" }}
+<form id="orphan-search" role="search" class="mb-3">
+  <label for="orphan-query" class="form-label">Search orphan filenames</label>
+  <div class="d-flex gap-2">
+    <input id="orphan-query" type="search" name="q" class="form-control" placeholder="Filename">
+    <button type="submit" class="btn btn-primary">Search</button>
+    <button type="button" id="orphan-clear" class="btn btn-outline-secondary">Clear</button>
+  </div>
+</form>
+<p id="orphan-summary" aria-live="polite">{{ orphans|length }} sources.</p>
+<noscript><p>Enable JavaScript for search and pagination. All orphan sources are listed below.</p></noscript>
+<ul id="orphan-list">{% for track in orphans %}<li>{% if is_organizer %}<a href="{{ track.attach_url }}">{{ track.title }}</a>{% else %}{{ track.title }}{% endif %} &mdash; {{ track.year }} / {{ track.folder }}{% if track.missing %} (missing){% endif %}</li>{% empty %}<li>No orphan sources.</li>{% endfor %}</ul>
+<nav aria-label="Orphan pages" class="d-flex gap-3 align-items-center mb-4">
+  <button type="button" id="orphan-previous" class="btn btn-outline-secondary" disabled>Previous</button>
+  <span id="orphan-page"></span>
+  <button type="button" id="orphan-next" class="btn btn-outline-secondary" disabled>Next</button>
+</nav>
 <a href="{% url 'song_list' %}">Back to songs</a>
 {% endblock %}

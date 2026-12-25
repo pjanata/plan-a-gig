@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Voting results: {{ gig.name }} | Plan a Gig{% endblock %}
+{% block head %}
+  <script type="module">
+    import {matchingTitles} from "{% static 'catalog/catalog.mjs' %}?v=orphan-search-20261224";
+    import {initializeResultsSearch} from "{% static 'gigs/results.mjs' %}";
+    initializeResultsSearch(matchingTitles);
+  </script>
+{% endblock %}
+{% block content %}
+  <h1 class="h2 mb-3">Voting results: {{ gig.name }}</h1>
+  <p>Scores and population standard deviations use votes from currently eligible members. Songs without votes are unranked.</p>
+  <form id="results-search" role="search" class="mb-3">
+    <label for="results-query" class="form-label">Search song titles</label>
+    <div class="d-flex gap-2">
+      <input id="results-query" type="search" name="q" class="form-control" placeholder="Song title">
+      <button type="submit" class="btn btn-primary">Search</button>
+      <button type="button" id="results-clear" class="btn btn-outline-secondary">Clear</button>
+    </div>
+  </form>
+  <p id="results-summary" aria-live="polite">{{ songs|length }} songs.</p>
+  <noscript><p>Enable JavaScript to search results. All candidates remain listed below.</p></noscript>
+  <div class="table-responsive">
+    <table class="table table-striped">
+      <thead>
+        <tr><th scope="col">Rank</th><th scope="col">Song</th><th scope="col">Average</th><th scope="col">Std. dev.</th><th scope="col">Votes</th></tr>
+      </thead>
+      <tbody>
+        {% for song in songs %}
+          <tr class="results-song" data-title="{{ song.title }}">
+            <td>{% if song.count %}{{ forloop.counter }}{% else %}&mdash;{% endif %}</td>
+            <th scope="row"><a href="{{ song.song_url }}">{{ song.title }}</a>{% if song.has_zero %} <span title="At least one eligible member voted strongly against" aria-label="Received a strongly against vote">*</span>{% endif %}</th>
+            <td>{% if song.count %}{{ song.average|floatformat:2 }}{% else %}No votes{% endif %}</td>
+            <td>{% if song.count %}{{ song.standard_deviation|floatformat:2 }}{% else %}&mdash;{% endif %}</td>
+            <td>{{ song.count }}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="5">No candidate songs.</td></tr>
+        {% endfor %}
+        <tr id="results-no-match" hidden><td colspan="5">No matching songs.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>* Received a strongly against vote from at least one eligible member.</p>
+  <a href="{% url 'home' %}">Back to home</a>
+{% endblock %}

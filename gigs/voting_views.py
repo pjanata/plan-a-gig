@@ -1,10 +1,12 @@
+from fractions import Fraction
+from math import sqrt
 from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core import signing
 from django.db import IntegrityError, OperationalError, transaction
-from django.db.models import Count
+from django.db.models import Count, F, Min, Sum
 from django.http import Http404, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -30,6 +32,10 @@ def _eligible_gig(pk, user, lock=False):
 
 def _open(gig):
     return gig.voting_cutoff is not None and timezone.now() < gig.voting_cutoff
+
+
+def _closed(gig):
+    return gig.voting_cutoff is not None and timezone.now() >= gig.voting_cutoff
 
 
 def _unvoted_ids(gig, member):
@@ -103,7 +109,7 @@ def ballot(request, pk):
         form = RatingForm(request.POST)
         draft = request.POST.get("rating")
         draft_rating = int(draft) if draft in {"0", "1", "2", "3", "4"} else None
-        error = None
+        error = "Could not save your vote. Please try again."
         error_status = 400
         saved = False
         progress = {}
@@ -141,8 +147,60 @@ def ballot(request, pk):
             return redirect(_ballot_url(gig, request.POST))
         if json_response:
             return JsonResponse({"error": error}, status=error_status)
+        if _closed(gig):
+            messages.error(request, error)
+            return redirect("gig_results", pk=pk)
         return _ballot_response(request, gig, error=error, draft_song=song_id, draft_rating=draft_rating)
+    if _closed(gig):
+        return redirect("gig_results", pk=pk)
     return _ballot_response(request, gig)
+
+
+@login_required
+@never_cache
+@require_http_methods(["GET"])
+@transaction.atomic
+def results(request, pk):
+    gig = _eligible_gig(pk, request.user, lock=True)
+    if not _closed(gig):
+        raise Http404
+
+    candidates = set(gig.candidate_songs.values_list("pk", flat=True))
+    votes = {
+        row["song_id"]: row
+        for row in Vote.objects.filter(
+            gig=gig, member__in=gig.eligible_members.all(), song_id__in=candidates
+        ).values("song_id").annotate(
+            count=Count("pk"), total=Sum("rating"), minimum=Min("rating"),
+            sum_squares=Sum(F("rating") * F("rating")),
+        )
+    }
+    rows = []
+    for song in gig.candidate_songs.all():
+        aggregate = votes.get(song.pk)
+        if aggregate:
+            average = Fraction(aggregate["total"], aggregate["count"])
+            variance = Fraction(aggregate["sum_squares"], aggregate["count"]) - average ** 2
+        else:
+            average = variance = None
+        rows.append({
+            "id": song.pk, "title": song.title, "song_url": reverse("song_page", args=[song.pk]),
+            "count": aggregate["count"] if aggregate else 0, "average": average,
+            "variance": variance, "has_zero": aggregate is not None and aggregate["minimum"] == 0,
+        })
+    rows.sort(key=lambda row: (
+        row["average"] is None,
+        -row["average"] if row["average"] is not None else 0,
+        row["variance"] if row["variance"] is not None else 0,
+        row["title"].casefold(),
+        row["title"],
+        row["id"],
+    ))
+    for row in rows:
+        row["standard_deviation"] = sqrt(float(row["variance"])) if row["variance"] is not None else None
+        if row["average"] is not None:
+            row["average"] = float(row["average"])
+    return render(request, "gigs/results.html", {"gig": gig, "songs": rows})
 
 
 @login_required

@@ -32,6 +32,7 @@ urlpatterns = [
     path("organizer/gigs/<int:pk>/voting-status/", voting_views.voting_status, name="gig_voting_status"),
     path("organizer/gigs/<int:pk>/members/<int:member_id>/unlock/", voting_views.unlock_ballot, name="gig_unlock_ballot"),
     path("gigs/<int:pk>/vote/", voting_views.ballot, name="gig_ballot"),
+    path("gigs/<int:pk>/results/", voting_views.results, name="gig_results"),
     path("gigs/<int:pk>/vote/lock/", voting_views.lock_ballot, name="gig_lock_ballot"),
     path("gigs/<int:pk>/vote/bulk/review/", voting_views.bulk_review, name="gig_bulk_review"),
     path("gigs/<int:pk>/vote/bulk/confirm/", voting_views.bulk_confirm, name="gig_bulk_confirm"),

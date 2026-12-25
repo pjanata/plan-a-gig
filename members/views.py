@@ -4,6 +4,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.views.decorators.http import require_http_methods, require_POST
 
 from gigs.models import Gig
@@ -22,6 +23,7 @@ def is_privileged(user):
 def home(request):
     return render(request, "members/home.html", {
         "gigs": Gig.objects.filter(eligible_members=request.user).order_by("date", "name", "pk"),
+        "now": timezone.now(),
     })
 
 

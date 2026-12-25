@@ -29,10 +29,9 @@ voting conditions are met.
    lock their ballot. Organizers can unlock a ballot. Eligible organizers vote
    under the same rules as other eligible members. Organizers can see who has
    voted.
-4. Once the cutoff has passed and every eligible member has voted on every
-   candidate, members can view a rank-ordered results table. Results remain
-   hidden if voting finishes early. If voting is incomplete at the cutoff,
-   an organizer can extend the deadline.
+4. At the cutoff, eligible members can view a rank-ordered results table, even
+   if voting is incomplete. Results remain hidden if voting finishes early.
+   An organizer can extend the deadline, reopening voting and hiding results.
 
 ## Development phases
 
@@ -66,25 +65,24 @@ voting conditions are met.
      vote and see their progress. Allow organizers to extend a deadline and
      enforce the current cutoff on the server.
    - Recalculate voting completion when the eligible member or song list
-     changes, so newly required votes are reflected in future results access.
+     changes, so newly required votes are reflected in progress.
    - See the proposed [voting workflow](voting.md) for reducing member effort
      without treating an unvoted song as a zero.
 4. **Results**
    - Enforce the results-access conditions on the server, not just in the UI.
-   - Show a ranked table with each song's average score and vote count, using
-     votes from current eligible members. Ignore removed members' votes and
+   - Show a ranked table with each song's average score, population standard
+     deviation, and vote count, using votes from current eligible members.
+     Ignore removed members' votes and
      exclude removed candidates; use retained votes again if the member or
      candidate is re-added. Treat 0 as a numeric vote and mark songs receiving
      one or more zeros with a special symbol.
-   - Break score ties in favor of the song played in more Google Drive
-     rehearsals. Count each rehearsal once per song, even if it has multiple
-     takes in that rehearsal. Order any remaining ties randomly.
+   - Break score ties by increasing population standard deviation, then
+     alphabetically by song title.
 5. **Verification and launch**
    - Test authentication and permissions, Drive imports and deduplication,
      multiple gig configurations, vote updates, cutoff boundaries and
      extensions, changes to eligibility, organizer voting, incomplete voting,
-     zero-vote markers, and results visibility and ordering, including
-     multiple takes in a rehearsal.
+     zero-vote markers, and results visibility and ordering.
    - Document setup, Drive authorization, backups, and the organizer workflow;
      deploy and try a small pilot with the band.
 

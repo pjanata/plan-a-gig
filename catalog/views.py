@@ -9,6 +9,7 @@ from django.db import IntegrityError, OperationalError, transaction
 from django.db.models import Count
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
 
@@ -347,8 +348,20 @@ def detach(request, song_id, track_id):
 @never_cache
 @require_http_methods(["GET"])
 def orphan_list(request):
-    tracks = TrackSource.objects.filter(song_tracks__isnull=True).select_related("folder").order_by("-folder__inferred_date", "filename")
-    return render(request, "catalog/orphans.html", {"page": Paginator(tracks, 100).get_page(request.GET.get("page"))})
+    tracks = TrackSource.objects.filter(song_tracks__isnull=True).select_related("folder").order_by(
+        "-folder__inferred_date", "filename", "pk"
+    )
+    organizer = is_organizer(request.user)
+    orphans = []
+    for track in tracks:
+        row = {
+            "id": track.pk, "title": track.filename, "year": track.folder.year,
+            "folder": track.folder.name, "missing": track.missing,
+        }
+        if organizer:
+            row["attach_url"] = reverse("orphan_attach", args=[track.pk])
+        orphans.append(row)
+    return render(request, "catalog/orphans.html", {"orphans": orphans})
 
 
 @organizer_required

@@ -1,8 +1,12 @@
 const titleOrder = (a, b) => a.title.localeCompare(b.title) || a.id - b.id;
 
-export function filteredSongs(rows, query = "", sort = "title") {
+export function matchingTitles(rows, query = "") {
   const text = query.trim().toLocaleLowerCase();
-  const filtered = rows.filter(row => row.title.toLocaleLowerCase().includes(text));
+  return rows.filter(row => row.title.toLocaleLowerCase().includes(text));
+}
+
+export function filteredSongs(rows, query = "", sort = "title") {
+  const filtered = matchingTitles(rows, query);
   const descending = sort.startsWith("-");
   const key = descending ? sort.slice(1) : sort;
   return filtered.sort((a, b) => {
