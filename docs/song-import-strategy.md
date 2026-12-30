@@ -123,6 +123,10 @@ definitive until reviewed.
 - Allow the organizer to detach an individual source from that song without
   deleting the source or its other song associations. Preserve the decision
   so a later import does not automatically undo it.
+- Allow an organizer to permanently delete a song after confirmation only if it
+  has no associated recordings and no gig or vote references. Delete its
+  aliases, retain the review history, and reset draft import groups referencing
+  it for review. Recordings and applied import history are not deleted.
 - In the canonical song view, show associated sources in a checkbox table,
   followed by unattached candidates with match scores and reasons. Organizers
   can explicitly select multiple candidates to attach, or multiple associated

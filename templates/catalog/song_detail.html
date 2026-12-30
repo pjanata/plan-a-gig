@@ -3,6 +3,7 @@
 {% block content %}
 <h1 class="h2">{{ song.title }}</h1>
 <form method="post" action="{{ request.get_full_path }}" class="mb-4">{% csrf_token %}{{ form.as_p }}<button type="submit" class="btn btn-primary">Rename song</button></form>
+<p><a class="btn btn-outline-danger" href="{% url 'song_delete' song.id %}">Delete song</a></p>
 <h2 class="h4">Sources</h2>
 <p>{{ rehearsal_count }} distinct provisional rehearsals. Possible duplicate folders have not been merged, so this count is not definitive.</p>
 <p>{% if candidates_only %}<a href="{% url 'song_detail' song.id %}">Show all sources</a>{% else %}<a href="?candidates=1">Only show unattached candidates</a>{% endif %}</p>

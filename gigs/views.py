@@ -5,7 +5,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
-from catalog.models import Song
+from catalog.models import CatalogLock, Song
 from catalog.reporting import catalog_data
 from gigs.forms import GigForm, GigSongForm
 from gigs.models import Gig
@@ -22,6 +22,7 @@ def gig_create(request):
     form = GigForm(request.POST if request.method == "POST" else None)
     if request.method == "POST" and form.is_valid():
         with transaction.atomic():
+            CatalogLock.objects.select_for_update().get(pk=1)
             gig = form.save()
             gig.candidate_songs.set(Song.objects.all())
         messages.success(request, "Gig created.")
@@ -62,12 +63,16 @@ def gig_songs(request, pk):
         except signing.BadSignature:
             previous = None
         with transaction.atomic():
+            CatalogLock.objects.select_for_update().get(pk=1)
             locked_gig = Gig.objects.select_for_update().get(pk=gig.pk)
             current_ids = sorted(locked_gig.candidate_songs.values_list("pk", flat=True))
+            selected_songs = list(form.cleaned_data["songs"])
             if previous != {"gig": gig.pk, "songs": current_ids}:
                 form.add_error(None, "The song selection changed or the form expired. Reload the page before saving.")
+            elif Song.objects.filter(pk__in=[song.pk for song in selected_songs]).count() != len(selected_songs):
+                form.add_error(None, "A selected song no longer exists. Reload the page before saving.")
             else:
-                locked_gig.candidate_songs.set(form.cleaned_data["songs"])
+                locked_gig.candidate_songs.set(selected_songs)
                 messages.success(request, "Candidate songs saved.")
                 return redirect("gig_songs", pk=gig.pk)
 

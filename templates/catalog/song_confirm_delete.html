@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Delete {{ song.title }} | Plan a Gig{% endblock %}
+{% block content %}
+<h1 class="h2">Delete song</h1>
+<p>Permanently delete <strong>{{ song.title }}</strong>? Its aliases will also be deleted, and affected draft import groups will need review.</p>
+<p>A song cannot be deleted while it has associated recordings or is referenced by a gig or vote.</p>
+<form method="post">
+  {% csrf_token %}
+  <button type="submit" class="btn btn-danger">Delete song</button>
+  <a class="btn btn-outline-secondary" href="{% url 'song_detail' song.id %}">Cancel</a>
+</form>
+{% endblock %}

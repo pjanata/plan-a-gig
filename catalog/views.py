@@ -14,7 +14,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
 
 from catalog.forms import AttachForm, ReviewForm, SongTitleForm
-from catalog.corrections import bulk_sources, unattached_candidate_counts, unattached_candidates
+from catalog.corrections import bulk_sources, delete_song, unattached_candidate_counts, unattached_candidates
 from catalog.importing import ImportProblem, apply_batch, normalize, restore_deferred, stage_discovery, suggestions
 from catalog.models import CatalogLock, ImportBatch, ImportGroup, ImportTrack, ReviewEvent, Song, SongAlias, SongTrack, TrackSource
 from catalog.reporting import catalog_data
@@ -158,10 +158,15 @@ def review_group(request, batch_id, group_id):
     candidates = suggestions(group.title, aliases)
     if request.method == "POST" and form.is_valid():
         with transaction.atomic():
+            CatalogLock.objects.select_for_update().get(pk=1)
             locked = ImportBatch.objects.select_for_update().get(pk=batch.pk, owner=request.user)
             if locked.status != ImportBatch.Status.DRAFT:
                 messages.error(request, "This import has already been applied.")
                 return review_redirect(request, "import_detail", batch_id=batch.pk)
+            selected = form.cleaned_data["songs"]
+            if Song.objects.filter(pk__in=[song.pk for song in selected]).count() != len(selected):
+                messages.error(request, "A selected song no longer exists. Review this group again.")
+                return review_redirect(request, "review_group", batch_id=batch.pk, group_id=group.pk)
             group = ImportGroup.objects.select_for_update().get(pk=group.pk, batch=locked)
             group.action = form.cleaned_data["action"]
             group.new_title = form.cleaned_data["new_title"]
@@ -303,6 +308,8 @@ def song_detail(request, song_id):
             count = bulk_sources(song, request.user, request.POST["source_action"], request.POST.getlist("sources"))
         except ImportProblem as exc:
             messages.error(request, str(exc))
+            if not Song.objects.filter(pk=song.pk).exists():
+                return redirect("song_list")
         except (IntegrityError, OperationalError):
             messages.error(request, "The source changes encountered a database conflict and were rolled back. Please retry.")
         else:
@@ -314,7 +321,7 @@ def song_detail(request, song_id):
     form = SongTitleForm(request.POST or None, initial={"title": song.title})
     if request.method == "POST" and form.is_valid():
         with transaction.atomic():
-            song = Song.objects.select_for_update().get(pk=song.pk)
+            song = get_object_or_404(Song.objects.select_for_update(), pk=song.pk)
             previous = song.title
             song.title = form.cleaned_data["title"]
             song.save(update_fields=["title"])
@@ -330,6 +337,27 @@ def song_detail(request, song_id):
         "rehearsal_count": rehearsal_count, "candidates": unattached_candidates(song, request.user),
         "candidates_only": candidates_only,
     })
+
+
+@organizer_required
+@never_cache
+@require_http_methods(["GET", "POST"])
+def song_delete(request, song_id):
+    song = get_object_or_404(Song, pk=song_id)
+    if request.method == "POST":
+        try:
+            title, reset_count = delete_song(song_id, request.user)
+        except Song.DoesNotExist:
+            messages.error(request, "This song no longer exists.")
+            return redirect("song_list")
+        except ImportProblem as exc:
+            messages.error(request, str(exc))
+        except (IntegrityError, OperationalError):
+            messages.error(request, "The song could not be deleted because of a database conflict. Please retry.")
+        else:
+            messages.success(request, f'Deleted "{title}". {reset_count} draft groups need review.')
+            return redirect("song_list")
+    return render(request, "catalog/song_confirm_delete.html", {"song": song})
 
 
 @organizer_required
@@ -377,7 +405,11 @@ def attach(request, track_id):
             if track.song_tracks.exists():
                 messages.error(request, "This source is no longer an orphan.")
                 return redirect("orphan_list")
-            song = form.cleaned_data["song"] or Song.objects.create(title=form.cleaned_data["new_title"].strip())
+            song = form.cleaned_data["song"]
+            if song and not Song.objects.filter(pk=song.pk).exists():
+                messages.error(request, "The selected song no longer exists. Choose another song.")
+                return redirect("orphan_attach", track_id=track.pk)
+            song = song or Song.objects.create(title=form.cleaned_data["new_title"].strip())
             SongTrack.objects.create(song=song, track=track, origin="manual", approved_by=request.user)
             SongAlias.objects.get_or_create(song=song, normalized_title=normalize(track.title), defaults={"title": track.title, "source": track, "approved_by": request.user})
             ReviewEvent.objects.create(song=song, track=track, actor=request.user, action="attach")

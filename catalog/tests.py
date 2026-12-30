@@ -7,10 +7,13 @@ from django.db import IntegrityError, transaction
 from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 
+from catalog.forms import ReviewForm
 from catalog.importing import ImportProblem, apply_batch, normalize, parse_filename, stage_discovery, suggestions
-from catalog.corrections import bulk_sources
-from catalog.models import ImportBatch, ImportFolder, ImportGroup, ReviewEvent, Song, SongAlias, SongTrack, SourceFolder, TrackSource
+from catalog.corrections import bulk_sources, delete_song
+from catalog.models import ImportBatch, ImportFolder, ImportGroup, Rehearsal, ReviewEvent, Song, SongAlias, SongTrack, SourceFolder, TrackSource
 from drive.models import DiscoveryJob
+from gigs.forms import GigSongForm
+from gigs.models import Gig, Vote
 
 
 def snapshot(files, folder_id="session", folder_name="2023-01-02", session_date="2023-01-02"):
@@ -403,6 +406,164 @@ class ImportWorkflowTests(TestCase):
         self.assertEqual(source.folder.external_id, "new-session")
         self.assertEqual(source.songs.get().title, "Song")
         self.assertFalse(source.missing)
+
+
+class SongDeletionTests(TestCase):
+    job = ImportWorkflowTests.job
+
+    def setUp(self):
+        ImportWorkflowTests.setUp(self)
+        self.song = Song.objects.create(title="Song to delete")
+        self.other_song = Song.objects.create(title="Other song")
+        self.batch = stage_discovery(self.job([
+            audio("1", "01 First.mp3"), audio("2", "02 Second.mp3"),
+        ]).pk, self.organizer)
+        self.url = reverse("song_delete", args=[self.song.pk])
+
+    def test_confirm_then_delete_resets_only_affected_drafts_and_keeps_history(self):
+        group = self.batch.groups.get(title="First")
+        group.action = ImportGroup.Action.LINK
+        group.targets = [self.song.pk, self.other_song.pk]
+        group.new_title = "Old decision"
+        group.save()
+        rejected = self.batch.groups.get(title="Second")
+        rejected.rejected_targets = [self.song.pk]
+        rejected.save()
+        unaffected = ImportGroup.objects.create(
+            batch=self.batch, title="Unaffected", normalized_title="unaffected",
+            action=ImportGroup.Action.LINK, targets=[self.other_song.pk],
+        )
+        applied = ImportBatch.objects.create(
+            discovery=self.batch.discovery, owner=self.organizer, status=ImportBatch.Status.APPLIED,
+        )
+        history = ImportGroup.objects.create(
+            batch=applied, title="History", normalized_title="history",
+            action=ImportGroup.Action.LINK, targets=[self.song.pk],
+        )
+        SongAlias.objects.create(song=self.song, title="Alias", normalized_title="alias")
+        prior = ReviewEvent.objects.create(song=self.song, actor=self.organizer, action="rename")
+        song_id = self.song.pk
+
+        self.assertContains(self.client.get(reverse("song_detail", args=[song_id])), f'href="{self.url}"')
+        self.assertContains(self.client.get(self.url), "Permanently delete")
+        self.assertTrue(Song.objects.filter(pk=song_id).exists())
+        response = self.client.post(self.url)
+        self.assertRedirects(response, reverse("song_list"))
+        self.assertFalse(Song.objects.filter(pk=song_id).exists())
+        self.assertFalse(SongAlias.objects.filter(song_id=song_id).exists())
+        for item in (group, rejected):
+            item.refresh_from_db()
+            self.assertEqual(item.action, ImportGroup.Action.UNREVIEWED)
+            self.assertEqual(item.targets, [])
+            self.assertEqual(item.rejected_targets, [])
+            self.assertEqual(item.new_title, "")
+        history.refresh_from_db()
+        self.assertEqual(history.targets, [song_id])
+        unaffected.refresh_from_db()
+        self.assertEqual(unaffected.action, ImportGroup.Action.LINK)
+        self.assertEqual(unaffected.targets, [self.other_song.pk])
+        prior.refresh_from_db()
+        self.assertIsNone(prior.song_id)
+        event = ReviewEvent.objects.get(action="delete_song")
+        self.assertEqual(event.actor, self.organizer)
+        self.assertEqual(event.details["song_id"], song_id)
+        self.assertEqual(event.details["reset_draft_groups"], 2)
+        self.assertTrue(Song.objects.filter(pk=self.other_song.pk).exists())
+
+    def test_recording_association_blocks_deletion_without_changing_data(self):
+        group = self.batch.groups.first()
+        group.action = ImportGroup.Action.LINK
+        group.targets = [self.song.pk]
+        group.save()
+        SongAlias.objects.create(song=self.song, title="Alias", normalized_title="alias")
+        folder = SourceFolder.objects.create(
+            provider="google_drive", external_id="folder", root_id="root", name="Session",
+            year="2023", rehearsal=Rehearsal.objects.create(),
+        )
+        track = TrackSource.objects.create(
+            provider="google_drive", external_id="recording", folder=folder,
+            filename="recording.mp3", mime_type="audio/mpeg", title="Recording",
+            normalized_title="recording",
+        )
+        SongTrack.objects.create(song=self.song, track=track, origin="manual")
+        response = self.client.post(self.url)
+        self.assertContains(response, "Remove all recording associations")
+        self.assertTrue(Song.objects.filter(pk=self.song.pk).exists())
+        self.assertTrue(SongTrack.objects.filter(song=self.song, track=track).exists())
+        self.assertTrue(self.song.aliases.exists())
+        group.refresh_from_db()
+        self.assertEqual(group.targets, [self.song.pk])
+
+    def test_gig_candidate_and_vote_independently_block_deletion(self):
+        gig = Gig.objects.create(name="Gig")
+        gig.candidate_songs.add(self.song)
+        self.assertContains(self.client.post(self.url), "referenced by a gig or vote")
+        gig.candidate_songs.remove(self.song)
+        Vote.objects.create(gig=gig, member=self.member, song=self.song, rating=2)
+        self.assertContains(self.client.post(self.url), "referenced by a gig or vote")
+        self.assertTrue(Song.objects.filter(pk=self.song.pk).exists())
+        self.assertTrue(Vote.objects.filter(song=self.song).exists())
+
+    def test_non_organizers_cannot_delete_and_post_requires_csrf(self):
+        self.client.force_login(self.member)
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+        self.assertEqual(self.client.post(self.url).status_code, 403)
+        self.client.force_login(self.organizer)
+        self.client.handler.enforce_csrf_checks = True
+        self.assertEqual(self.client.post(self.url).status_code, 403)
+        self.assertTrue(Song.objects.filter(pk=self.song.pk).exists())
+
+    def test_failure_rolls_back_alias_and_draft_changes(self):
+        group = self.batch.groups.first()
+        group.action = ImportGroup.Action.LINK
+        group.targets = [self.song.pk]
+        group.save()
+        SongAlias.objects.create(song=self.song, title="Alias", normalized_title="alias")
+        with patch("catalog.corrections.Song.delete", side_effect=IntegrityError):
+            response = self.client.post(self.url)
+        self.assertContains(response, "could not be deleted")
+        group.refresh_from_db()
+        self.assertEqual(group.action, ImportGroup.Action.LINK)
+        self.assertEqual(group.targets, [self.song.pk])
+        self.assertTrue(self.song.aliases.exists())
+        self.assertFalse(ReviewEvent.objects.filter(action="delete_song").exists())
+
+    def test_review_rejects_a_song_deleted_after_form_validation(self):
+        group = self.batch.groups.first()
+        validate = ReviewForm.is_valid
+
+        def validate_then_delete(form):
+            valid = validate(form)
+            if valid:
+                delete_song(self.song.pk, self.organizer)
+            return valid
+
+        with patch.object(ReviewForm, "is_valid", validate_then_delete):
+            response = self.client.post(
+                reverse("review_group", args=[self.batch.pk, group.pk]),
+                {"action": "link", "song1": self.song.pk},
+            )
+        self.assertRedirects(response, reverse("review_group", args=[self.batch.pk, group.pk]))
+        group.refresh_from_db()
+        self.assertEqual(group.action, ImportGroup.Action.UNREVIEWED)
+        self.assertEqual(group.targets, [])
+
+    def test_gig_selection_rejects_a_song_deleted_after_form_validation(self):
+        gig = Gig.objects.create(name="Gig")
+        url = reverse("gig_songs", args=[gig.pk])
+        revision = self.client.get(url).context["form"]["revision"].value()
+        validate = GigSongForm.is_valid
+
+        def validate_then_delete(form):
+            valid = validate(form)
+            if valid:
+                delete_song(self.song.pk, self.organizer)
+            return valid
+
+        with patch.object(GigSongForm, "is_valid", validate_then_delete):
+            response = self.client.post(url, {"songs": [self.song.pk], "revision": revision})
+        self.assertContains(response, "A selected song no longer exists")
+        self.assertFalse(gig.candidate_songs.exists())
 
 
 class SongBulkSourceTests(TestCase):

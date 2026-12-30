@@ -159,6 +159,7 @@ def suggestions(title, aliases, limit=5):
 
 @transaction.atomic
 def stage_discovery(job_id, user):
+    CatalogLock.objects.select_for_update().get(pk=1)
     job = DiscoveryJob.objects.select_for_update().get(pk=job_id, owner=user)
     if job.status != DiscoveryJob.Status.SUCCEEDED or not job.result:
         raise ImportProblem("Only a completed discovery can be staged.")
@@ -231,10 +232,10 @@ def stage_discovery(job_id, user):
 
 @transaction.atomic
 def apply_batch(batch_id, user):
+    CatalogLock.objects.select_for_update().get(pk=1)
     batch = ImportBatch.objects.select_for_update().select_related("discovery").get(pk=batch_id, owner=user)
     if batch.status == ImportBatch.Status.APPLIED:
         return batch
-    CatalogLock.objects.select_for_update().get(pk=1)
     groups = list(batch.groups.all())
     if any(group.action == ImportGroup.Action.UNREVIEWED for group in groups):
         raise ImportProblem("Review or defer every group before applying the import.")

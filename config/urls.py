@@ -62,6 +62,7 @@ urlpatterns = [
     path("songs/frequency/", catalog_views.song_frequency, name="song_frequency"),
     path("songs/<int:song_id>/", catalog_views.song_page, name="song_page"),
     path("organizer/songs/<int:song_id>/", catalog_views.song_detail, name="song_detail"),
+    path("organizer/songs/<int:song_id>/delete/", catalog_views.song_delete, name="song_delete"),
     path("organizer/songs/<int:song_id>/detach/<int:track_id>/", catalog_views.detach, name="song_detach"),
     path("orphans/", catalog_views.orphan_list, name="orphan_list"),
     path("organizer/orphans/", catalog_views.orphan_list, name="organizer_orphan_list"),

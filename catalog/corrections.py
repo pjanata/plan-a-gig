@@ -7,10 +7,11 @@ from django.db.models.functions import RowNumber
 
 from catalog.importing import MEDLEY, PROVIDER, ImportProblem, normalize, parse_filename, suggestions
 from catalog.models import (
-    CatalogLock, ImportGroup, ImportTrack, Rehearsal, ReviewEvent,
-    SongAlias, SongTrack, SourceFolder, TrackSource,
+    CatalogLock, ImportBatch, ImportGroup, ImportTrack, Rehearsal, ReviewEvent,
+    Song, SongAlias, SongTrack, SourceFolder, TrackSource,
 )
 from drive.models import DiscoveryJob
+from gigs.models import Vote
 
 
 def unattached_sources(user):
@@ -110,8 +111,44 @@ def materialize_source(staged):
 
 
 @transaction.atomic
+def delete_song(song_id, user):
+    CatalogLock.objects.select_for_update().get(pk=1)
+    song = Song.objects.select_for_update().get(pk=song_id)
+    if song.song_tracks.exists():
+        raise ImportProblem("Remove all recording associations before deleting this song.")
+    if song.candidate_gigs.exists() or Vote.objects.filter(song=song).exists():
+        raise ImportProblem("This song is referenced by a gig or vote and cannot be deleted.")
+
+    list(ImportBatch.objects.select_for_update().filter(
+        status=ImportBatch.Status.DRAFT,
+    ).values_list("pk", flat=True))
+    groups = ImportGroup.objects.filter(batch__status=ImportBatch.Status.DRAFT).only(
+        "pk", "targets", "rejected_targets",
+    )
+    affected = []
+    for group in groups.iterator(chunk_size=2000):
+        if song_id in group.targets or song_id in group.rejected_targets:
+            affected.append(group.pk)
+    for start in range(0, len(affected), 500):
+        ImportGroup.objects.filter(pk__in=affected[start:start + 500]).update(
+            action=ImportGroup.Action.UNREVIEWED, targets=[], rejected_targets=[], new_title="",
+        )
+
+    title = song.title
+    song.aliases.all().delete()
+    song.delete()
+    ReviewEvent.objects.create(
+        actor=user, action="delete_song",
+        details={"song_id": song_id, "title": title, "reset_draft_groups": len(affected)},
+    )
+    return title, len(affected)
+
+
+@transaction.atomic
 def bulk_sources(song, user, action, tokens):
     CatalogLock.objects.select_for_update().get(pk=1)
+    if not Song.objects.filter(pk=song.pk).exists():
+        raise ImportProblem("This song no longer exists.")
     if action not in ("attach", "detach") or not tokens:
         raise ImportProblem("Choose an action and at least one source.")
     tokens = set(tokens)
