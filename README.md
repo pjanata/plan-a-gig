@@ -148,6 +148,9 @@ eligible member's progress without seeing individual ratings. See the
 
 ## Configuration and deployment
 
+For an Amazon Linux Lightsail deployment, see the
+[deployment guide](docs/deployment.md).
+
 Settings are supplied through environment variables or the project-root
 `.env` file. Environment variables take precedence. Set
 `DJANGO_LOAD_DOTENV=false` in the environment to disable `.env` loading, for
