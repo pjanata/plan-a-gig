@@ -130,13 +130,22 @@ def suggestions(title, aliases, limit=5):
         other_compact = re.sub(r"\W+", "", other)
         if len(other_compact) < 4:
             continue
-        ratio = SequenceMatcher(None, compact, other_compact).ratio()
         tokens = set(re.findall(r"\w+", query)) & set(re.findall(r"\w+", other))
         distinctive = {token for token in tokens if len(token) >= 4}
         substring = len(compact) >= 6 and (compact in other_compact or other_compact in compact)
+        floor = max(0.7 if distinctive else 0, 0.75 if substring else 0)
+        matcher = SequenceMatcher(None, compact, other_compact)
+        upper = matcher.real_quick_ratio()
+        if not floor and upper < 0.58:
+            continue
+        if upper > floor:
+            upper = matcher.quick_ratio()
+        if not floor and upper < 0.58:
+            continue
+        ratio = matcher.ratio() if upper > floor else 0
         if ratio < 0.58 and not distinctive and not substring:
             continue
-        score = max(ratio, 0.7 if distinctive else 0, 0.75 if substring else 0)
+        score = max(ratio, floor)
         reason = "similar spelling"
         if distinctive:
             reason = "shared words: " + ", ".join(sorted(distinctive))

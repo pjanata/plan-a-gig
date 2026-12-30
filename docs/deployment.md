@@ -290,6 +290,16 @@ server {
 }
 ```
 
+Create `/etc/nginx/conf.d/plan-a-gig-mjs.conf` with a root editor so browsers
+receive the correct MIME type for JavaScript modules. If a MIME configuration
+already defines `mjs`, update it instead of adding a duplicate mapping.
+
+```nginx
+types {
+    application/javascript mjs;
+}
+```
+
 Nginx overwrites `X-Forwarded-Proto` rather than trusting a client-supplied
 value; this is required for `DJANGO_TRUST_PROXY=true`. The access-log format
 omits query strings, which can contain OAuth authorization codes. Detailed
@@ -364,10 +374,12 @@ Replace the example hostname and test the public site:
 curl -I http://app.example.com/
 curl -I https://app.example.com/
 curl --fail -I https://app.example.com/static/catalog/catalog.css
+curl --fail -I https://app.example.com/static/catalog/catalog.mjs
 ```
 
 Confirm HTTP redirects to HTTPS, the certificate is valid, static files load,
-and sign-in and the intended workflows work. Keep debug mode off. Check
+the `.mjs` response has `Content-Type: application/javascript`, and sign-in
+and the intended workflows work. Keep debug mode off. Check
 Gunicorn and Nginx status and logs if a request fails. SELinux is permissive
 on the server used for this guide; if enforcing is enabled, configure
 appropriate file labels and Nginx proxy permissions rather than disabling it.
@@ -377,3 +389,59 @@ code version, install its dependencies, run its migrations and `collectstatic`
 with the production environment, and restart Gunicorn. Plan downtime or an
 atomic release process rather than changing a checkout while it is serving
 requests.
+
+## Transfer a curated catalog into an empty deployment
+
+The `export_catalog_transfer` and `import_catalog_transfer` commands transfer
+the catalog, import batches (including drafts and deferred groups), their
+discovery snapshots, and review events. They preserve record IDs and map the
+discovery and batch owner to an existing active destination organizer. User
+accounts are not transferred; historical approval and event actors are cleared,
+so individual attribution is lost. Discovery snapshots include private Drive
+metadata, but no audio files or credentials. All source batches must have one
+owner, and each batch and its discovery must have the same owner.
+
+This is a one-time transfer, not a merge or sync. The destination catalog,
+discovery jobs, import history, and gigs must be empty; the existing catalog
+lock and organizer account are retained. The source and destination must have
+matching applied catalog and drive migrations. The import is transactional and
+rejects an incomplete or altered transfer. Do not retry after success: the
+nonempty-destination check will reject it.
+
+1. Deploy the same reviewed application version on both sides and apply its
+   migrations. Confirm the source database is the curated development database,
+   and confirm the destination and organizer username separately. Stop all
+   application and worker processes and other writers on **both** databases
+   for the transfer, including scheduled jobs. Keep production unavailable
+   until verification completes.
+2. Back up the destination database and verify that the backup can be restored.
+   Also back up the source. Store backups and the export as private data outside
+   the repository; restrict access and do not put their contents in logs.
+3. On the source, using its normal database environment, create a **new** file
+   in an existing private directory. The command refuses to overwrite a file and
+   creates it with owner-only permissions:
+
+   ```sh
+   python manage.py export_catalog_transfer /private/path/catalog-transfer.jsonl
+   ```
+
+4. Transfer the file over authenticated SSH to a private location on the
+   server. Make it readable by `planagig` only, without exposing it through the
+   web server. The following import assumes it is at the indicated path; choose
+   an existing private directory and a new filename:
+
+   ```sh
+   sudo -A systemd-run --wait --collect --pipe \
+     -p User=planagig -p Group=planagig -p WorkingDirectory=/srv/plan-a-gig \
+     -p EnvironmentFile=/etc/plan-a-gig/production.env \
+     /srv/plan-a-gig/.venv/bin/python manage.py import_catalog_transfer \
+     /private/path/catalog-transfer.jsonl --organizer pjanata
+   ```
+
+5. Before reopening production, compare the counts printed by both commands,
+   inspect representative songs, sources, rehearsal counts, and
+   deferred groups, and verify that the organizer can continue deferred review.
+   Verify later rediscovery in a safe staging environment. On failure, leave
+   production stopped and investigate; restore the tested backup if needed.
+   Restart the application and workers only after verification, then remove the
+   temporary export copies according to the host's data-retention policy.

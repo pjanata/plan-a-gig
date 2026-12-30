@@ -11,6 +11,8 @@ const rows = [
 test("sorts numeric counts in both directions without mutating loaded data", () => {
   assert.deepEqual(filteredSongs(rows, "", "-sources").map(row => row.id), [2, 1, 3]);
   assert.deepEqual(filteredSongs(rows, "", "sources").map(row => row.id), [1, 3, 2]);
+  assert.deepEqual(filteredSongs(rows, "", "-rehearsals").map(row => row.id), [2, 1, 3]);
+  assert.deepEqual(filteredSongs(rows, "", "rehearsals").map(row => row.id), [3, 1, 2]);
   assert.deepEqual(rows.map(row => row.id), [1, 2, 3]);
 });
 

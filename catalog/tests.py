@@ -1,4 +1,5 @@
 from unittest.mock import patch
+from types import SimpleNamespace
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
@@ -32,6 +33,19 @@ class FilenameTests(SimpleTestCase):
         self.assertEqual(parse_filename("121liveforever.mp3"), ("121liveforever", "121", None, "ambiguous leading number"))
         self.assertEqual(parse_filename("untitled.mp3"), ("untitled", "", None, ""))
         self.assertEqual(normalize("  Ｓong   TITLE "), "song title")
+
+    def test_suggestions_preserve_fuzzy_and_token_score_floors(self):
+        songs = [SimpleNamespace(pk=index, title=title) for index, title in enumerate((
+            "Midnight completely unrelated title",
+            "Midnight rider and an extremely long ending",
+            "Unrelated",
+        ), 1)]
+        aliases = [SimpleNamespace(song=song, song_id=song.pk, title=song.title) for song in songs]
+        result = suggestions("Midnight Rider", aliases)
+        self.assertEqual([(item["song"].pk, item["score"]) for item in result], [(2, 75), (1, 70)])
+        self.assertEqual([item["reason"] for item in result], [
+            "shared words: midnight, rider", "shared words: midnight",
+        ])
 
 
 class ImportWorkflowTests(TestCase):
@@ -496,6 +510,17 @@ class SongBulkSourceTests(TestCase):
         response = self.client.get(self.url)
         self.assertNotContains(response, f'value="staged:{selected.pk}"')
         self.assertNotContains(response, f'value="staged:{medley.pk}"')
+
+    def test_candidate_latest_snapshot_is_scoped_to_the_current_organizer(self):
+        selected = self.batch.tracks.get(external_id="1")
+        foreign = stage_discovery(DiscoveryJob.objects.create(
+            owner=self.other, folder_id="other-root", status="succeeded",
+            result=snapshot([audio("1", "01 Friend of the Devil.mp3")]),
+        ).pk, self.other)
+        foreign.groups.update(action=ImportGroup.Action.LINK)
+        response = self.client.get(self.url)
+        self.assertContains(response, f'value="staged:{selected.pk}"')
+        self.assertNotContains(response, f'value="staged:{foreign.tracks.get().pk}"')
 
     def test_catalog_candidate_counts_match_detail_and_update_after_attachment(self):
         unrelated = Song.objects.create(title="ZZZ unmatchable")

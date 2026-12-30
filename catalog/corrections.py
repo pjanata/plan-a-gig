@@ -2,6 +2,8 @@ from collections import Counter, defaultdict
 from types import SimpleNamespace
 
 from django.db import transaction
+from django.db.models import F, Subquery, Window
+from django.db.models.functions import RowNumber
 
 from catalog.importing import MEDLEY, PROVIDER, ImportProblem, normalize, parse_filename, suggestions
 from catalog.models import (
@@ -21,19 +23,25 @@ def unattached_sources(user):
             continue
         rows.append({"token": f"source:{track.pk}", "track": track, "title": track.title, "staged": False})
 
-    staged = ImportTrack.objects.filter(
+    latest = ImportTrack.objects.filter(
         batch__owner=user,
         batch__discovery__status=DiscoveryJob.Status.SUCCEEDED,
+    ).annotate(
+        latest_rank=Window(
+            expression=RowNumber(),
+            partition_by=[F("external_id")],
+            order_by=[F("batch__created_at").desc(), F("pk").desc()],
+        )
+    ).filter(latest_rank=1).values("pk")
+    staged = ImportTrack.objects.filter(
+        pk__in=Subquery(latest),
+        group__action=ImportGroup.Action.DEFER,
     ).select_related("folder", "batch__discovery", "group").defer(
         "batch__discovery__result"
     ).order_by("-batch__created_at", "-pk")
-    seen = set()
     for track in staged:
         key = (PROVIDER, track.external_id)
-        if key in existing or key in seen:
-            continue
-        seen.add(key)
-        if track.group.action != ImportGroup.Action.DEFER:
+        if key in existing:
             continue
         title, _, _, _ = parse_filename(track.filename)
         if track.group.likely_medley or MEDLEY.search(title):
