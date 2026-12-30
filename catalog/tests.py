@@ -63,6 +63,16 @@ class ImportWorkflowTests(TestCase):
         for _ in range(2):
             ImportBatch.objects.create(discovery=job, owner=self.organizer, status=ImportBatch.Status.APPLIED)
 
+    def test_draft_uniqueness_tracks_status_changes(self):
+        job = self.job([audio("1", "Song.mp3")])
+        first = ImportBatch.objects.create(discovery=job, owner=self.organizer)
+        first.status = ImportBatch.Status.APPLIED
+        first.save(update_fields=["status"])
+        ImportBatch.objects.create(discovery=job, owner=self.organizer)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            ImportBatch.objects.filter(pk=first.pk).update(status=ImportBatch.Status.DRAFT)
+        ImportBatch.objects.create(discovery=self.job([]), owner=self.organizer)
+
     def test_source_ids_are_case_sensitive(self):
         job = self.job([audio("Track-A", "First.mp3"), audio("track-a", "Second.mp3")])
         batch = stage_discovery(job.pk, self.organizer)

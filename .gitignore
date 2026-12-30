@@ -68,6 +68,7 @@ staticfiles/
 
 # Local settings:
 local/
+.mcp.json
 
 # Flask stuff:
 instance/

@@ -167,13 +167,15 @@ example in production.
 | `DJANGO_TRUST_PROXY` | Set to `true` only behind a trusted proxy that strips and sets `X-Forwarded-Proto`. |
 | `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` | Optional Google sign-in client credentials; set both together to enable Google sign-in and new member activation. |
 
-For MySQL production deployments, use MySQL 8.0.16 or later, preferably a
-supported MySQL 8.4 LTS release. On the server, install the MySQL client
-development headers, `pkg-config`, a C compiler and Python development headers,
-then install `requirements-production.txt`. The ordinary `requirements.txt`
-does not install the MySQL driver, so local SQLite development does not need
-it. Create the production database with the case-insensitive, accent-sensitive
-collation used by searches:
+For MySQL-compatible production deployments, use MySQL 8.0.16 or later,
+preferably a supported MySQL 8.4 LTS release, or MariaDB 11.4.14. Confirm that
+the server provides the `utf8mb4_0900_as_ci` and `utf8mb4_0900_bin`
+collations. On the server, install the MySQL or MariaDB client development
+headers, `pkg-config`, a C compiler and Python development headers, then install
+`requirements-production.txt`. The ordinary `requirements.txt` does not install
+the database driver, so local SQLite development does not need it. Create the
+production database with the case-insensitive, accent-sensitive collation used
+by searches:
 
 ```sql
 CREATE DATABASE plan_a_gig CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_as_ci;
@@ -181,9 +183,9 @@ CREATE DATABASE plan_a_gig CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_as_ci;
 
 Set `DATABASE_ENGINE=mysql` and the `MYSQL_*` variables in the server's
 secret/configuration system. Use a dedicated database user and a local Unix
-socket or loopback connection; do not expose MySQL to the public internet.
+socket or loopback connection; do not expose the database to the public internet.
 If the database must be remote, configure and verify encrypted transport before
-deployment. Enable MySQL strict SQL mode and load its time-zone tables.
+deployment. Enable strict SQL mode and load the database time-zone tables.
 Migrations give Google subjects and Drive IDs their required case-sensitive
 collation; do not change those columns to a case-insensitive collation.
 Changing settings or running migrations does not transfer existing SQLite or

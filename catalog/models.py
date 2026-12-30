@@ -98,20 +98,19 @@ class ImportBatch(models.Model):
     discovery = models.ForeignKey("drive.DiscoveryJob", on_delete=models.CASCADE)
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.DRAFT)
+    draft_discovery = models.GeneratedField(
+        expression=models.Case(
+            models.When(status="draft", then=models.F("discovery_id")),
+            default=None,
+        ),
+        output_field=models.UUIDField(),
+        db_persist=True,
+        null=True,
+        unique=True,
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     applied_at = models.DateTimeField(null=True, blank=True)
     summary = models.JSONField(default=dict, blank=True)
-
-    class Meta:
-        constraints = [
-            models.UniqueConstraint(
-                models.Case(
-                    models.When(status="draft", then=models.F("discovery_id")),
-                    default=None,
-                ),
-                name="one_draft_per_discovery",
-            )
-        ]
 
 
 class ImportFolder(models.Model):
