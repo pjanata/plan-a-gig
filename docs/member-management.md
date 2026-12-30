@@ -20,24 +20,53 @@ reactivating an account does not change gig eligibility.
    gigs. Each gig link leads to its gig management page, where eligibility
    can be changed separately.
 
-Privileged accounts are visible but read-only in the member area. This
-includes organizers, staff, superusers, and accounts with any group or
-individual permission. Ask a superuser to manage these accounts in Django
-admin.
+Organizers can edit their own member details. Other privileged accounts are
+visible but read-only here, including other organizers, staff, superusers,
+and accounts with any group or individual permission. Ask a superuser to
+manage those accounts in Django admin.
 
 ## Create or edit an account
 
-Before creating an account, search for the person to avoid duplicates. Choose
-**Create member**, enter the username, optional first and last names, and the
-password twice, then select **Create member**. Correct any displayed errors.
-Share the username and initial password with the member securely. New accounts
-have no organizer or administrator privileges. To make the member eligible for
-a gig, select them separately on that gig's page.
+Before creating an account, search for the person to avoid duplicates. With
+Google sign-in configured, choose **Create member** and enter a username,
+optional first and last names, and the email for the member's Google account.
+Correct any displayed errors. The new account is pending and cannot sign in.
+Share the displayed activation link privately with the intended member; it
+expires after seven days and works once. The link is displayed only once.
 
-To edit an ordinary account, open it from **Members**, update the username or
-name fields, and select **Save changes**. The page confirms a successful save
-or displays validation errors. **Cancel** returns to the directory without
-saving.
+The member opens the link, confirms their Google account email, and chooses
+**Continue with Google**. They must select the Google account whose email
+matches the organizer's entry. The member is signed in after activation.
+If the link expires or is lost, open their member page and choose **Create new
+activation link**; this invalidates the previous link. Do not send the link
+through a public channel. New accounts have no organizer or administrator
+privileges. To make the member eligible for a gig, select them separately on
+that gig's page.
+
+To correct a pending member's email, open their member page, edit **Google
+account email**, and save. This invalidates the old activation link and
+displays a new one to share privately.
+
+For an existing member, open their member page and enter their Google account
+email under **Google account email**, then select **Save changes**. This only
+prefills the linking form; it does not verify or link the Google account.
+The member must sign in with their current password, select **Link a Google
+account** from the home page, and follow the Google sign-in flow.
+This links the existing account rather than creating a new one; gigs and votes
+are preserved. An already linked Google account cannot be linked to another
+member. The member page shows the email of the linked Google identity
+separately. Changing the saved email does not change that identity. If a
+Google account must be changed, a superuser can delete its
+link under **Google identities** in Django admin. If the member has no site
+password, the superuser must first set one in admin and share it securely;
+the member can then sign in and link the replacement account. Removing a link
+does not end existing website sessions.
+
+To edit an ordinary account or your own organizer account, open it from
+**Members**, update the username, name, or Google account email, and select
+**Save changes**. The page confirms a successful save or displays validation
+errors. **Cancel** returns to the directory without saving. Role and account
+status changes for privileged accounts remain in Django admin.
 
 ## Deactivate or reactivate an account
 
@@ -62,6 +91,8 @@ through the **Organizers** group in Django admin and manages privileged
 accounts there.
 
 There is no public registration, email integration, or self-service password
-reset. Ask a superuser to change a password in Django admin. Existing passwords
-cannot be displayed. See [accounts and roles](../README.md#accounts-and-roles)
-for the current setup.
+reset. Existing password login remains available; ask a superuser to change a
+password in Django admin. New Google accounts have no site password. Google
+sign-in alone does not grant the application access to Drive files. See
+[Google sign-in setup](integrations.md#google-sign-in) and
+[accounts and roles](../README.md#accounts-and-roles).

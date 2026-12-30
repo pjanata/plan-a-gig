@@ -2,7 +2,6 @@ import uuid
 
 from django.conf import settings
 from django.db import models
-from django.db.models import Q
 
 
 class CatalogLock(models.Model):
@@ -106,8 +105,10 @@ class ImportBatch(models.Model):
     class Meta:
         constraints = [
             models.UniqueConstraint(
-                fields=["discovery"],
-                condition=Q(status="draft"),
+                models.Case(
+                    models.When(status="draft", then=models.F("discovery_id")),
+                    default=None,
+                ),
                 name="one_draft_per_discovery",
             )
         ]

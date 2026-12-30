@@ -82,6 +82,7 @@ class VotingTests(TestCase):
     def test_returning_ballot_unifies_saved_and_unvoted_votes(self):
         songs = [Song(title=f"Saved {number:02d}") for number in range(25)]
         Song.objects.bulk_create(songs)
+        songs = list(Song.objects.filter(title__startswith="Saved ").order_by("title"))
         self.gig.candidate_songs.add(*songs)
         Vote.objects.bulk_create(
             Vote(gig=self.gig, member=self.member, song=song, rating=0)
@@ -109,6 +110,7 @@ class VotingTests(TestCase):
     def test_progress_does_not_round_a_nearly_complete_ballot_to_100_percent(self):
         songs = [Song(title=f"Song {index}") for index in range(297)]
         Song.objects.bulk_create(songs)
+        songs = list(Song.objects.filter(title__startswith="Song ").order_by("pk"))
         self.gig.candidate_songs.add(*songs)
         Vote.objects.bulk_create(
             Vote(gig=self.gig, member=self.member, song=song, rating=2)
@@ -225,6 +227,7 @@ class VotingTests(TestCase):
     def test_results_load_every_candidate_for_search_in_rank_order(self):
         songs = [Song(title=f'Search "{index:03d}"') for index in range(105)]
         Song.objects.bulk_create(songs)
+        songs = list(Song.objects.filter(title__startswith='Search "').order_by("title"))
         self.gig.candidate_songs.add(*songs)
         Vote.objects.create(gig=self.gig, member=self.member, song=songs[-1], rating=4)
         self.gig.voting_cutoff = timezone.now() - timedelta(seconds=1)
@@ -288,6 +291,7 @@ class VotingTests(TestCase):
     def test_results_sort_using_unrounded_standard_deviation(self):
         extra_members = [get_user_model()(username=f"voter-{i}") for i in range(10)]
         get_user_model().objects.bulk_create(extra_members)
+        extra_members = list(get_user_model().objects.filter(username__startswith="voter-").order_by("username"))
         voters = [self.member, *extra_members]
         self.gig.eligible_members.add(*extra_members)
         lower_deviation = Song.objects.create(title="Zulu")

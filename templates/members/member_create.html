@@ -3,8 +3,9 @@
 {% block title %}Create member | Plan a Gig{% endblock %}
 {% block content %}
   <h1 class="h2 mb-3">Create a member account</h1>
-  <p>Share the username and password securely with the member. New accounts
-    do not have organizer or administrator access.</p>
+  <p>Create a pending account using the email associated with the member's Google account.
+    Share the one-time activation link privately. New accounts have no organizer or administrator access.</p>
+  {% if not google_auth_enabled %}<p class="alert alert-warning">Google sign-in is not configured. Contact an administrator before creating an account.</p>{% endif %}
   <form method="post">
     {% csrf_token %}
     {% include "members/form_fields.html" %}

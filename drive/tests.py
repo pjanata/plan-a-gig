@@ -224,6 +224,9 @@ class DiscoveryInterfaceTests(TestCase):
 
 class DiscoveryJobTests(TestCase):
     def setUp(self):
+        worker_connections = patch("drive.management.commands.run_drive_worker.close_old_connections")
+        worker_connections.start()
+        self.addCleanup(worker_connections.stop)
         self.user = get_user_model().objects.create_user("organizer")
         self.user.groups.add(Group.objects.get(name="Organizers"))
 
@@ -330,6 +333,9 @@ class DiscoveryJobTests(TestCase):
 
 class AutomaticWorkerTests(TestCase):
     def setUp(self):
+        worker_connections = patch("drive.management.commands.run_drive_worker.close_old_connections")
+        worker_connections.start()
+        self.addCleanup(worker_connections.stop)
         self.user = get_user_model().objects.create_user("organizer")
         self.user.groups.add(Group.objects.get(name="Organizers"))
         self.job = DiscoveryJob.objects.create(owner=self.user, folder_id="root")

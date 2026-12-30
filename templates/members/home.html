@@ -25,4 +25,5 @@
     <p class="text-body-secondary">You are not eligible for any gigs yet.</p>
   {% endif %}
   <p><a href="{% url 'song_frequency' %}" class="btn btn-outline-primary">Song rehearsal frequency</a></p>
+  {% if google_auth_enabled %}<p><a href="{% url 'google_connect' %}">Link a Google account</a></p>{% endif %}
 {% endblock %}

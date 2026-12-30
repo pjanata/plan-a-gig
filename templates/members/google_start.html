@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Continue with Google | Plan a Gig{% endblock %}
+{% block content %}
+  <h1 class="h2">{% if mode == "link" %}Link Google account{% else %}Activate account{% endif %}</h1>
+  <p>Use the Google account you use for the band's Drive recordings.</p>
+  {% if google_auth_enabled %}
+    <form method="post" action="{% url 'google_start' %}">
+      {% csrf_token %}
+      {% include "members/form_fields.html" %}
+      <input type="hidden" name="mode" value="{{ mode }}">
+      <button type="submit" class="btn btn-primary">Continue with Google</button>
+    </form>
+  {% else %}
+    <p class="alert alert-warning">Google sign-in is not configured. Contact an administrator.</p>
+  {% endif %}
+{% endblock %}

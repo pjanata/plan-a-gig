@@ -98,22 +98,29 @@ The top navigation gives organizers access to **Members**, **Gigs**, and
 **Plan a Gig** link returns all signed-in users to their own gigs.
 
 There is no public registration. A superuser can create accounts under
-**Users** at `/admin/`. Organizers can create and manage ordinary member
-accounts under **Members**; they set an initial password and must
-provide the credentials to the member securely. New accounts are not organizers
-or administrators. Organizers can edit member names and usernames and
-deactivate or reactivate ordinary accounts. Deactivation blocks sign-in
-without changing gig eligibility. Privileged accounts are read-only in the
-member area. See [member management](docs/member-management.md).
+**Users** at `/admin/`. Once Google sign-in is configured, organizers can
+create pending ordinary member accounts under **Members** using the member's
+Google account email. Share the one-time activation link privately; it expires
+after seven days. The member opens it and signs in with the specified Google
+account. New accounts are not organizers or administrators. Organizers can edit
+their own and ordinary members' names, usernames, and Google account emails,
+and deactivate or reactivate ordinary accounts. Editing an email does not link
+a Google account. Deactivation blocks sign-in without changing gig eligibility.
+Other privileged accounts are read-only in the member area. See
+[member management](docs/member-management.md).
 
-Members sign in at `/accounts/login/`. To designate an organizer, a superuser
+Members sign in at `/accounts/login/`. Existing members can sign in with their
+current password and select **Link a Google account** on their home page.
+This keeps their existing account and its gig history. Password login remains
+available for existing users and administrator recovery. To designate an organizer, a superuser
 edits the user in the admin and adds them to the **Organizers** group.
 Organizers have normal member access plus the organizer area; this role does
 not grant Django admin access. Superusers also have access to the organizer
 area.
 
-There is no password reset or email integration yet; a superuser can change a
-member's password in the admin.
+There is no password reset or email integration yet; a superuser can change an
+existing password in the admin. Google sign-in does not grant the site access
+to a member's Drive recordings. See [Google sign-in setup](docs/integrations.md#google-sign-in).
 
 Organizers can create a gig, enter an optional venue and date, and select its
 eligible members in the organizer area. Inactive accounts are marked in the
@@ -152,15 +159,41 @@ example in production.
 | `DJANGO_DEBUG` | `true` for local development; defaults to `false`. |
 | `DJANGO_LOAD_DOTENV` | `false` disables loading the project-root `.env` file; defaults to `true`. Set this in the environment, not the file. |
 | `DJANGO_ALLOWED_HOSTS` | Comma-separated hostnames. Required when debug is off; defaults to localhost addresses in debug mode. |
-| `DATABASE_ENGINE` | `sqlite` (default, for local use) or `postgresql`. |
+| `DATABASE_ENGINE` | `sqlite` (default, for local use), `postgresql`, or `mysql`. |
 | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_HOST` | Required when using PostgreSQL. |
 | `POSTGRES_PORT` | PostgreSQL port; defaults to `5432`. |
+| `MYSQL_DB`, `MYSQL_USER`, `MYSQL_PASSWORD`, `MYSQL_HOST` | Required when using MySQL. The host can be a Unix socket path. |
+| `MYSQL_PORT` | MySQL port; defaults to `3306`. |
 | `DJANGO_TRUST_PROXY` | Set to `true` only behind a trusted proxy that strips and sets `X-Forwarded-Proto`. |
+| `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` | Optional Google sign-in client credentials; set both together to enable Google sign-in and new member activation. |
 
-For production, provision PostgreSQL and HTTPS, set a persistent secret and
-allowed hosts in the hosting platform's secret/configuration system, and select
-`DATABASE_ENGINE=postgresql`. Configure database transport security as
-appropriate for the provider (for example via PostgreSQL's `PGSSLMODE`).
+For MySQL production deployments, use MySQL 8.0.16 or later, preferably a
+supported MySQL 8.4 LTS release. On the server, install the MySQL client
+development headers, `pkg-config`, a C compiler and Python development headers,
+then install `requirements-production.txt`. The ordinary `requirements.txt`
+does not install the MySQL driver, so local SQLite development does not need
+it. Create the production database with the case-insensitive, accent-sensitive
+collation used by searches:
+
+```sql
+CREATE DATABASE plan_a_gig CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_as_ci;
+```
+
+Set `DATABASE_ENGINE=mysql` and the `MYSQL_*` variables in the server's
+secret/configuration system. Use a dedicated database user and a local Unix
+socket or loopback connection; do not expose MySQL to the public internet.
+If the database must be remote, configure and verify encrypted transport before
+deployment. Enable MySQL strict SQL mode and load its time-zone tables.
+Migrations give Google subjects and Drive IDs their required case-sensitive
+collation; do not change those columns to a case-insensitive collation.
+Changing settings or running migrations does not transfer existing SQLite or
+PostgreSQL data: back up and plan a separate data migration if needed.
+
+PostgreSQL remains available with `DATABASE_ENGINE=postgresql`; configure
+transport security as appropriate for the provider (for example via
+PostgreSQL's `PGSSLMODE`).
+For production, provision HTTPS and set a persistent secret and allowed hosts
+in the hosting platform's secret/configuration system.
 With debug off, Django requires HTTPS and secure cookies. Configure the reverse
 proxy correctly before enabling proxy trust, and arrange for the web server or
 hosting platform to serve files collected with `python manage.py collectstatic`.
@@ -168,7 +201,7 @@ Automatic discovery workers also run in production, but some hosts terminate
 web-app child processes. For reliable processing, run the optional
 `python manage.py run_drive_worker` as a separate supervised process using the
 same database, configuration, and access to the service-account key.
-Run migrations and `python manage.py check --deploy` with production settings
+Run migrations and `python manage.py check --deploy --database default` with production settings
 before launch; review its warnings for the chosen hosting environment. Back up
 the database and keep credentials out of source control.
 The deployment check warns about HSTS subdomains and preloading; these are not

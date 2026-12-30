@@ -7,6 +7,7 @@ from drive import views as drive_views
 from gigs import views as gigs_views
 from gigs import voting_views
 from members import views
+from members import google_auth
 from members.forms import LoginForm
 
 urlpatterns = [
@@ -17,6 +18,11 @@ urlpatterns = [
         name="login",
     ),
     path("accounts/logout/", auth_views.LogoutView.as_view(), name="logout"),
+    path("accounts/activate/", google_auth.activate, name="member_activate"),
+    path("accounts/activate/google/", google_auth.google_activate, name="google_activate"),
+    path("accounts/google/connect/", google_auth.google_connect, name="google_connect"),
+    path("accounts/google/start/", google_auth.google_start, name="google_start"),
+    path("accounts/google/callback/", google_auth.google_callback, name="google_callback"),
     path("", views.home, name="home"),
     path("catalog/", views.catalog_home, name="catalog_home"),
     path("organizer/catalog/", views.catalog_home, name="organizer_catalog"),
@@ -25,6 +31,7 @@ urlpatterns = [
     path("organizer/members/<int:pk>/", views.member_detail, name="member_detail"),
     path("organizer/members/<int:pk>/deactivate/", views.member_deactivate, name="member_deactivate"),
     path("organizer/members/<int:pk>/reactivate/", views.member_reactivate, name="member_reactivate"),
+    path("organizer/members/<int:pk>/invitation/", views.member_invitation, name="member_invitation"),
     path("organizer/gigs/", gigs_views.gig_list, name="gig_list"),
     path("organizer/gigs/new/", gigs_views.gig_create, name="gig_create"),
     path("organizer/gigs/<int:pk>/", gigs_views.gig_edit, name="gig_edit"),

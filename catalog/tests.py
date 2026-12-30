@@ -2,12 +2,13 @@ from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
+from django.db import IntegrityError, transaction
 from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 
 from catalog.importing import ImportProblem, apply_batch, normalize, parse_filename, stage_discovery, suggestions
 from catalog.corrections import bulk_sources
-from catalog.models import ImportBatch, ImportGroup, ReviewEvent, Song, SongAlias, SongTrack, SourceFolder, TrackSource
+from catalog.models import ImportBatch, ImportFolder, ImportGroup, ReviewEvent, Song, SongAlias, SongTrack, SourceFolder, TrackSource
 from drive.models import DiscoveryJob
 
 
@@ -53,6 +54,37 @@ class ImportWorkflowTests(TestCase):
         group.new_title = title
         group.targets = [song.pk for song in songs]
         group.save()
+
+    def test_only_one_draft_per_discovery_but_multiple_applied_batches(self):
+        job = self.job([audio("1", "Song.mp3")])
+        ImportBatch.objects.create(discovery=job, owner=self.organizer)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            ImportBatch.objects.create(discovery=job, owner=self.organizer)
+        for _ in range(2):
+            ImportBatch.objects.create(discovery=job, owner=self.organizer, status=ImportBatch.Status.APPLIED)
+
+    def test_source_ids_are_case_sensitive(self):
+        job = self.job([audio("Track-A", "First.mp3"), audio("track-a", "Second.mp3")])
+        batch = stage_discovery(job.pk, self.organizer)
+        self.assertEqual(batch.tracks.count(), 2)
+        self.assertNotEqual(batch.tracks.get(external_id="Track-A"), batch.tracks.get(external_id="track-a"))
+        for group in batch.groups.all():
+            self.decide(group, title=group.title)
+        apply_batch(batch.pk, self.organizer)
+        self.assertNotEqual(
+            TrackSource.objects.get(external_id="Track-A"), TrackSource.objects.get(external_id="track-a")
+        )
+        folder = SourceFolder.objects.get(external_id="session")
+        for external_id in ("Folder-A", "folder-a"):
+            SourceFolder.objects.create(
+                provider="google_drive", external_id=external_id, root_id="root",
+                name="Folder", year="2023", rehearsal=folder.rehearsal,
+            )
+            ImportFolder.objects.create(batch=batch, external_id=external_id, name="Folder", year="2023")
+        self.assertNotEqual(
+            SourceFolder.objects.get(external_id="Folder-A"), SourceFolder.objects.get(external_id="folder-a")
+        )
+        self.assertNotEqual(batch.folders.get(external_id="Folder-A"), batch.folders.get(external_id="folder-a"))
 
     def test_discovery_authorization_flags_and_audio_staging(self):
         job = self.job([audio("1", "01 Song.mp3"), {"id": "text", "name": "notes.txt", "mimeType": "text/plain"}])
@@ -660,7 +692,8 @@ class SongBulkSourceTests(TestCase):
         response = self.client.get(reverse("orphan_list"))
         self.assertEqual(len(response.context["orphans"]), 101)
         self.assertTrue(all("attach_url" not in row for row in response.context["orphans"]))
-        self.assertNotContains(response, reverse("orphan_attach", args=[tracks[0].pk]))
+        first_track = TrackSource.objects.get(provider="google_drive", external_id="search-0")
+        self.assertNotContains(response, reverse("orphan_attach", args=[first_track.pk]))
 
     @patch("catalog.views.unattached_candidate_counts")
     def test_candidate_endpoint_returns_explicit_database_error(self, match_counts):

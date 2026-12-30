@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Activation link | Plan a Gig{% endblock %}
+{% block content %}
+  <h1 class="h2">Activation link for {{ member.username }}</h1>
+  <p>Share this link privately with the intended member. It expires in seven days and can be used once.
+    It is shown only now; create a new link from the member page if needed.</p>
+  <label for="activation-link" class="form-label">Activation link</label>
+  <input id="activation-link" class="form-control" value="{{ activation_url }}" readonly>
+  <p class="mt-3"><a href="{% url 'member_detail' member.pk %}">Back to member</a></p>
+{% endblock %}

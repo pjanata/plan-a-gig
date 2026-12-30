@@ -3,7 +3,8 @@
 ## Google Drive
 
 Read-only discovery inventories rehearsal folders and their direct files under
-a top-level Google Drive folder. Song import is not implemented yet.
+a top-level Google Drive folder. Organizers can review and import discovered
+tracks into the song catalog.
 
 ### Choose the credential
 
@@ -56,7 +57,7 @@ for one folder managed by the band; it does not require making files public.
 
 After completing setup, installing dependencies, and running migrations as
 described in the [README](../README.md), sign in as an organizer and open
-**Organizer > Discover Google Drive folders**. Submit the top-level folder's
+**Catalog > Discover Google Drive folders**. Submit the top-level folder's
 Google Drive URL. The application starts a short-lived worker automatically
 after the job is saved. The status page refreshes until discovery finishes.
 
@@ -119,3 +120,39 @@ private folder; do not make rehearsal recordings public merely to use it.
 - [Create Google Workspace credentials](https://developers.google.com/workspace/guides/create-credentials)
 - [Choose Google Drive API scopes](https://developers.google.com/workspace/drive/api/guides/api-specific-auth)
 - [Manage API keys](https://cloud.google.com/docs/authentication/api-keys)
+
+## Google sign-in
+
+Google sign-in identifies members to the website; it does not authorize the
+website to read their Drive content. Drive discovery continues to use the
+separate service-account credential described above.
+
+1. In Google Cloud, configure the OAuth consent screen and audience for the
+   band. Create a **Web application** OAuth client and add the exact callback
+   URL, for example `http://localhost:8000/accounts/google/callback/` for
+   local development and `https://your-site.example/accounts/google/callback/`
+   for production. Register the actual origin and callback used; use HTTPS in
+   production.
+2. Set `GOOGLE_OAUTH_CLIENT_ID` and `GOOGLE_OAUTH_CLIENT_SECRET` in the
+   environment or private project-root `.env`. Set both or neither. They are
+   distinct from the service-account key and must not be committed or shared.
+   Restart the application after changing them and run migrations.
+3. Configure the production host and trusted proxy correctly so Django
+   generates the registered HTTPS callback and activation URLs. Keep debug
+   mode off publicly. Do not log OAuth callback query strings, activation
+   codes, session values, credentials, or tokens; avoid verbose OAuth-library
+   logging. Protect database backups and session storage.
+4. Organizers create pending members and privately share one-time activation
+   links as described in [member management](member-management.md). Existing
+   members sign in with their existing password before linking a Google
+   account. The application requests only `openid` and `email` for sign-in;
+   it does not retain Google API access or refresh tokens.
+
+Newly configured apps may have Google audience, verification, or Workspace
+administrator restrictions. Ensure each member uses the same Google account
+registered by the organizer. If a Google account is lost or must change,
+contact an administrator; do not create a replacement member automatically.
+Keep an administrator recovery login available during migration.
+
+See [Google OpenID Connect](https://developers.google.com/identity/openid-connect/openid-connect)
+and [Google OAuth audience settings](https://support.google.com/cloud/answer/15549945).

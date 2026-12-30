@@ -8,6 +8,16 @@
         <div class="card-body p-4">
           <h1 class="h3 mb-3">Log in</h1>
           <p class="text-body-secondary">Ask an organizer or administrator for an account.</p>
+          {% if google_auth_enabled %}
+            <form method="post" action="{% url 'google_start' %}" class="mb-4">
+              {% csrf_token %}
+              <label class="form-label" for="google-email">Google account email</label>
+              <input class="form-control mb-2" id="google-email" name="email" type="email" required autocomplete="email">
+              <input type="hidden" name="next" value="{{ next }}">
+              <button type="submit" class="btn btn-primary">Continue with Google</button>
+            </form>
+            <h2 class="h5">Existing password login</h2>
+          {% endif %}
           {% if form.non_field_errors %}
             <div class="alert alert-danger" role="alert">
               {% for error in form.non_field_errors %}<div>{{ error }}</div>{% endfor %}

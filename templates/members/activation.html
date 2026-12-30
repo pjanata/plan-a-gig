@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Activate account | Plan a Gig{% endblock %}
+{% block head %}<script src="{% static 'members/activation.js' %}" defer></script>{% endblock %}
+{% block content %}
+  <h1 class="h2">Activate account</h1>
+  {% if error %}<p class="alert alert-danger" role="alert">{{ error }}</p>{% endif %}
+  <p>Open the activation link supplied by your organizer, then continue with the Google account they registered.</p>
+  <form method="post">
+    {% csrf_token %}
+    <label class="form-label" for="activation-token">Activation code</label>
+    <input id="activation-token" name="token" class="form-control" required autocomplete="off">
+    <p class="form-text">The link fills this code automatically when JavaScript is enabled. Otherwise paste the part after #.</p>
+    <button class="btn btn-primary" type="submit">Continue</button>
+  </form>
+{% endblock %}

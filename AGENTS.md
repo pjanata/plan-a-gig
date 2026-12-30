@@ -25,3 +25,10 @@
   publicly or use it to inspect real credentials.
 - Do not assume the credential file exists or call the Google Drive API
   without the required access and task.
+
+## AWS integration
+Set up Agent Toolkit for AWS by following instructions:
+https://docs.aws.amazon.com/agent-toolkit/latest/setup.md
+
+Your AWS Region is: us-east-2
+AWS experience: The new AWS experience

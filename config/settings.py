@@ -30,6 +30,10 @@ if env_bool("DJANGO_LOAD_DOTENV", default=True):
 
 SECRET_KEY = required_env("DJANGO_SECRET_KEY")
 DEBUG = env_bool("DJANGO_DEBUG")
+GOOGLE_OAUTH_CLIENT_ID = os.environ.get("GOOGLE_OAUTH_CLIENT_ID", "").strip()
+GOOGLE_OAUTH_CLIENT_SECRET = os.environ.get("GOOGLE_OAUTH_CLIENT_SECRET", "").strip()
+if bool(GOOGLE_OAUTH_CLIENT_ID) != bool(GOOGLE_OAUTH_CLIENT_SECRET):
+    raise ImproperlyConfigured("Both Google OAuth client settings must be provided together.")
 ALLOWED_HOSTS = [
     host.strip()
     for host in os.environ.get(
@@ -101,8 +105,21 @@ elif database_engine == "postgresql":
             "PORT": os.environ.get("POSTGRES_PORT", "5432"),
         }
     }
+elif database_engine == "mysql":
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.mysql",
+            "NAME": required_env("MYSQL_DB"),
+            "USER": required_env("MYSQL_USER"),
+            "PASSWORD": required_env("MYSQL_PASSWORD"),
+            "HOST": required_env("MYSQL_HOST"),
+            "PORT": os.environ.get("MYSQL_PORT", "3306"),
+            "OPTIONS": {"charset": "utf8mb4"},
+            "TEST": {"CHARSET": "utf8mb4", "COLLATION": "utf8mb4_0900_as_ci"},
+        }
+    }
 else:
-    raise ImproperlyConfigured("DATABASE_ENGINE must be sqlite or postgresql.")
+    raise ImproperlyConfigured("DATABASE_ENGINE must be sqlite, postgresql, or mysql.")
 
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},

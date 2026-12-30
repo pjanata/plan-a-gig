@@ -18,7 +18,7 @@
             <tr>
               <td><a href="{% url 'member_detail' member.pk %}">{{ member.username }}</a></td>
               <td>{{ member.get_full_name|default:"—" }}</td>
-              <td>{% if member.is_active %}Active{% else %}Inactive{% endif %}</td>
+              <td>{% if member.invitation %}Pending activation{% elif member.is_active %}Active{% else %}Inactive{% endif %}</td>
               <td>{% if member.organizer_role %}Organizer{% elif member.privileged_account %}Privileged{% else %}Member{% endif %}</td>
             </tr>
           {% endfor %}
