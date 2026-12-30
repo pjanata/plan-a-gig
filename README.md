@@ -89,6 +89,9 @@ Use the histogram's song-title search to filter the chart, including songs with
 zero rehearsals; clear the search to show the full catalog again.
 Select a song title to open its page. Organizers can manage sources there;
 other members see the associated sources and rehearsal count without editing controls.
+Associated recordings are grouped by year in expandable sections, initially open.
+Google Drive recordings have a link that opens in a new tab. Google Drive
+checks the account signed in to the browser and its access to each recording.
 
 ## Accounts and roles
 

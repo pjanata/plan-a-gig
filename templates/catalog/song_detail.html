@@ -10,21 +10,15 @@
 <p>Suggestions are not confirmed matches. Check the desired rows, then attach candidates or remove associations. Removing does not delete tracks or their associations with other songs. Possible medleys remain in individual review.</p>
 <form method="post" action="{{ request.get_full_path }}">
 {% csrf_token %}
+{% if not candidates_only %}
+<h3 class="h5">Associated sources</h3>
+{% include "catalog/associated_sources.html" with editable=True %}
+{% endif %}
+<h3 class="h5">Unattached candidates</h3>
 <div class="table-responsive">
 <table class="table table-striped">
 <thead><tr><th scope="col">Select</th><th scope="col">Source</th><th scope="col">Rehearsal</th><th scope="col">Order</th><th scope="col">Status / suggestion</th></tr></thead>
 <tbody>
-{% if not candidates_only %}
-<tr class="table-secondary"><th colspan="5" scope="rowgroup">Associated sources</th></tr>
-{% for link in links %}
-<tr>
-<td><input class="form-check-input" type="checkbox" name="sources" value="source:{{ link.track.id }}" aria-label="Select associated source {{ link.track.filename }}"></td>
-{% include "catalog/source_cells.html" %}
-<td>Associated</td>
-</tr>
-{% empty %}<tr><td colspan="5">No associated sources.</td></tr>{% endfor %}
-{% endif %}
-<tr class="table-secondary"><th colspan="5" scope="rowgroup">Unattached candidates</th></tr>
 {% for row in candidates %}
 <tr>
 <td><input class="form-check-input" type="checkbox" name="sources" value="{{ row.token }}" aria-label="Select candidate {{ row.track.filename }}"></td>

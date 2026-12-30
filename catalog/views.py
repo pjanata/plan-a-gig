@@ -293,7 +293,8 @@ def song_page(request, song_id):
 
 def associated_sources(song):
     return song.song_tracks.select_related("track__folder").order_by(
-        "-track__folder__inferred_date", "track__track_order", "track__filename"
+        "-track__folder__year", "-track__folder__inferred_date",
+        "track__track_order", "track__filename",
     )
 
 

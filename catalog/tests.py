@@ -579,6 +579,81 @@ class SongBulkSourceTests(TestCase):
         self.batch.groups.update(action=ImportGroup.Action.DEFER)
         self.url = reverse("song_detail", args=[self.song.pk])
 
+    def test_associated_drive_recordings_link_to_drive_for_members_and_organizers(self):
+        self.batch.groups.update(action=ImportGroup.Action.LINK, targets=[self.song.pk])
+        apply_batch(self.batch.pk, self.organizer)
+        track = TrackSource.objects.get(external_id="1")
+        track.external_id = "file/id?test"
+        track.save(update_fields=["external_id"])
+        other = TrackSource.objects.create(
+            provider="other", external_id="not-google", folder=track.folder,
+            filename="other.mp3", mime_type="audio/mpeg", title="Other",
+            normalized_title="other",
+        )
+        SongTrack.objects.create(song=self.song, track=other, origin="manual")
+        expected = (
+            '<a href="https://drive.google.com/file/d/file%2Fid%3Ftest/view" '
+            'target="_blank" rel="noopener noreferrer">'
+            'Open in Google Drive (opens in a new tab)</a>'
+        )
+        for user, url in (
+            (self.organizer, self.url),
+            (self.member, reverse("song_page", args=[self.song.pk])),
+        ):
+            with self.subTest(user=user):
+                self.client.force_login(user)
+                response = self.client.get(url)
+                self.assertContains(response, expected, html=True)
+                self.assertNotContains(response, "drive.google.com/file/d/not-google/")
+                self.assertContains(response, "other.mp3")
+
+    def test_associated_recordings_are_grouped_by_year_and_remain_selectable(self):
+        self.batch.groups.update(action=ImportGroup.Action.LINK, targets=[self.song.pk])
+        apply_batch(self.batch.pk, self.organizer)
+        older_folder = SourceFolder.objects.create(
+            provider="google_drive", external_id="older", root_id="root", name="Older session",
+            year="2022", inferred_date="2025-01-01", rehearsal=Rehearsal.objects.create(),
+        )
+        unknown_folder = SourceFolder.objects.create(
+            provider="google_drive", external_id="unknown", root_id="root", name="Unknown session",
+            year="", inferred_date="2026-01-01", rehearsal=Rehearsal.objects.create(),
+        )
+        for folder, external_id in ((older_folder, "older"), (unknown_folder, "unknown")):
+            track = TrackSource.objects.create(
+                provider="google_drive", external_id=external_id, folder=folder,
+                filename=f"{external_id}.mp3", mime_type="audio/mpeg",
+                title=external_id, normalized_title=external_id, missing=external_id == "older",
+            )
+            SongTrack.objects.create(song=self.song, track=track, origin="manual")
+
+        for user, url in (
+            (self.organizer, self.url),
+            (self.member, reverse("song_page", args=[self.song.pk])),
+        ):
+            with self.subTest(user=user):
+                self.client.force_login(user)
+                response = self.client.get(url)
+                self.assertEqual(response.status_code, 200)
+                sections = response.content.decode().split('<details class="accordion-item" open>')[1:]
+                self.assertEqual(len(sections), 3)
+                for section, heading, filename in zip(sections, (
+                    "2023 &mdash; 3 recordings", "2022 &mdash; 1 recording",
+                    "Unknown year &mdash; 1 recording",
+                ), ("01 Friend of the Devil.mp3", "older.mp3", "unknown.mp3")):
+                    section = section.split("</details>", 1)[0]
+                    self.assertIn(heading, section)
+                    self.assertIn(filename, section)
+                self.assertIn("Missing from latest discovery", sections[1].split("</details>", 1)[0])
+
+        self.client.force_login(self.organizer)
+        selected = self.song.sources.filter(external_id__in=["1", "older"])
+        response = self.client.post(self.url, {
+            "source_action": "detach", "sources": [f"source:{track.pk}" for track in selected],
+        })
+        self.assertRedirects(response, self.url)
+        self.assertFalse(self.song.sources.filter(external_id__in=["1", "older"]).exists())
+        self.assertEqual(self.song.sources.count(), 3)
+
     def test_bulk_attach_selected_deferred_candidates_and_orphans(self):
         apply_batch(self.batch.pk, self.organizer)
         orphan = TrackSource.objects.create(
