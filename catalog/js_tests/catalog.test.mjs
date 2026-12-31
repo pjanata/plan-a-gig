@@ -38,6 +38,48 @@ test("frequency search filters all ranks and retains zero-rehearsal songs", () =
   assert.deepEqual(frequencyRows(rows, "unmatched"), []);
 });
 
+test("frequency chart omits x-axis tick labels while retaining gridlines and song totals", async () => {
+  const node = (tagName = "") => ({
+    tagName, children: [], attributes: {}, listeners: {}, style: {}, value: "",
+    append(...children) { this.children.push(...children); },
+    replaceChildren(...children) { this.children = children; },
+    addEventListener(name, callback) { this.listeners[name] = callback; },
+    setAttribute(name, value) { this.attributes[name] = value; },
+  });
+  const ids = [
+    "catalog-data", "frequency-svg", "frequency-legend", "frequency-tooltip",
+    "frequency-count", "frequency-empty", "frequency-query", "frequency-search", "frequency-clear",
+  ];
+  const nodes = Object.fromEntries(ids.map(id => [id, node()]));
+  nodes["catalog-data"].textContent = JSON.stringify(rows);
+  const previous = {document: globalThis.document, window: globalThis.window};
+  globalThis.document = {
+    getElementById: id => nodes[id] ?? null,
+    createElement: name => node(name),
+    createElementNS: (_namespace, name) => node(name),
+    createTextNode: text => ({textContent: text}),
+  };
+  globalThis.window = {
+    location: {search: "", href: "http://example.test/frequency/"},
+    history: {replaceState() {}},
+  };
+  try {
+    await import("../static/catalog/catalog.mjs?frequency-test");
+    const svg = nodes["frequency-svg"];
+    assert.equal(svg.children.filter(child => child.tagName === "line").length, 5);
+    assert.deepEqual(svg.children.filter(child => child.tagName === "text").map(child => child.textContent), [4, 1, 0]);
+    nodes["frequency-query"].value = "alpha";
+    nodes["frequency-query"].listeners.input();
+    assert.equal(svg.children.filter(child => child.tagName === "line").length, 5);
+    assert.deepEqual(svg.children.filter(child => child.tagName === "text").map(child => child.textContent), [1]);
+  } finally {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete globalThis[key];
+      else globalThis[key] = value;
+    }
+  }
+});
+
 test("read-only catalog renders links and search without requesting candidate data", async () => {
   const node = () => ({
     children: [], listeners: {}, dataset: {}, value: "",

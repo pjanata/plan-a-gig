@@ -71,10 +71,8 @@ function renderFrequency(rows, query = "") {
   const barHeight = 15;
   svg.setAttribute("viewBox", `0 0 ${width} ${selected.length * rowHeight + 50}`);
   for (let index = 0; index <= 4; index++) {
-    const value = maximum * index / 4;
     const x = left + barWidth * index / 4;
     svg.append(svgElement("line", {x1: x, x2: x, y1: 25, y2: selected.length * rowHeight + 25, stroke: "#dee2e6"}));
-    svg.append(svgElement("text", {x, y: 16, "text-anchor": "middle", "font-size": 12}, Number(value.toFixed(1))));
   }
 
   selected.forEach((row, index) => {
