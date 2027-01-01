@@ -90,6 +90,8 @@ voting conditions are met.
 
 - Song previews.
 - Additional song sources, such as charts in Dropbox folders.
+- Track analysis: stem separation and musical feature measurement of
+  selected recordings. See the [track analysis plan](analysis.md).
 
 ## Decisions to make
 
